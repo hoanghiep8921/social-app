@@ -1,0 +1,150 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: guardian-postgres
+    environment:
+      POSTGRES_USER: guardian
+      POSTGRES_PASSWORD: guardian_dev
+      POSTGRES_DB: guardian
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U guardian -d guardian']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - guardian-network
+
+  mongodb:
+    image: mongo:7-jammy
+    container_name: guardian-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: guardian
+      MONGO_INITDB_ROOT_PASSWORD: guardian_dev
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--eval', "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - guardian-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: guardian-redis
+    command: redis-server --requirepass guardian_dev
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', 'guardian_dev', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - guardian-network
+
+  minio:
+    image: minio/minio:latest
+    container_name: guardian-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: guardian
+      MINIO_ROOT_PASSWORD: guardian_dev
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - guardian-network
+
+  opensearch:
+    image: opensearchproject/opensearch:2
+    container_name: guardian-opensearch
+    environment:
+      - discovery.type=single-node
+      - plugins.security.disabled=true
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=Guardian_dev1!
+    ports:
+      - '9200:9200'
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -s http://localhost:9200/_cluster/health | grep -q green']
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks:
+      - guardian-network
+
+  zookeeper:
+    image: bitnami/zookeeper:3.9
+    container_name: guardian-zookeeper
+    environment:
+      - ALLOW_ANONYMOUS_LOGIN=yes
+    ports:
+      - '2181:2181'
+    volumes:
+      - zookeeper_data:/bitnami/zookeeper
+    healthcheck:
+      test: ['CMD-SHELL', 'echo ruok | nc localhost 2181 | grep imok']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - guardian-network
+
+  kafka:
+    image: bitnami/kafka:3.7
+    container_name: guardian-kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      - KAFKA_CFG_ZOOKEEPER_CONNECT=zookeeper:2181
+      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092,EXTERNAL://:9094
+      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      - KAFKA_CFG_INTER_BROKER_LISTENER_NAME=PLAINTEXT
+      - KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=true
+      - ALLOW_PLAINTEXT_LISTENER=yes
+    ports:
+      - '9094:9094'
+    volumes:
+      - kafka_data:/bitnami/kafka
+    healthcheck:
+      test: ['CMD-SHELL', 'kafka-topics.sh --bootstrap-server localhost:9092 --list']
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks:
+      - guardian-network
+
+volumes:
+  postgres_data:
+  mongodb_data:
+  redis_data:
+  minio_data:
+  opensearch_data:
+  zookeeper_data:
+  kafka_data:
+
+networks:
+  guardian-network:
+    driver: bridge
