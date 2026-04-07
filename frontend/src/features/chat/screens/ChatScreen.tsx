@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
@@ -16,8 +16,10 @@ import {
   LabelText,
   Avatar,
   Card,
-  Button,
 } from '@/shared/ui';
+import { useAuth } from '@/core/providers/AuthProvider';
+import { usePairedProfiles } from '@/entities/user/hooks';
+import { useRiskEventStats } from '@/entities/risk-event/hooks';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -37,60 +39,6 @@ interface WeeklyStat {
   color: string;
   bg: string;
 }
-
-// ---------- Mock data ----------
-
-const MOCK_MESSAGES: ChatMessage[] = [
-  {
-    id: '1',
-    sender: 'elder',
-    text: 'Con oi, co tin nhan la gui den dien thoai me',
-    time: '14:20',
-  },
-  {
-    id: '2',
-    sender: 'caregiver',
-    text: 'Me dung bam vao link do nhe, con se kiem tra ngay',
-    time: '14:21',
-  },
-  {
-    id: '3',
-    sender: 'elder',
-    text: 'U, me khong bam dau con',
-    time: '14:22',
-  },
-  {
-    id: '4',
-    sender: 'caregiver',
-    text: 'Tin nhan do la lua dao, con da chan roi a',
-    time: '14:25',
-  },
-  {
-    id: '5',
-    sender: 'elder',
-    text: 'Cam on con nhe',
-    time: '14:26',
-  },
-];
-
-const QUICK_REPLIES = [
-  'Me khoe khong?',
-  'Con se kiem tra ngay',
-  'Dung lo, an toan roi a',
-];
-
-const WEEKLY_STATS: WeeklyStat[] = [
-  { label: 'Tong canh bao', value: 12, icon: 'alert-circle', color: '#0056D2', bg: 'bg-primary-container' },
-  { label: 'SMS lua dao', value: 5, icon: 'mail', color: '#BA1A1A', bg: 'bg-error-container' },
-  { label: 'URL nguy hiem', value: 4, icon: 'globe', color: '#845500', bg: 'bg-tertiary-container' },
-  { label: 'Noi dung dang ngo', value: 3, icon: 'alert-circle', color: '#845500', bg: 'bg-tertiary-container' },
-];
-
-const RISK_BARS = [
-  { label: 'Cao', value: 2, color: 'bg-error', textColor: 'text-error' },
-  { label: 'Trung binh', value: 5, color: 'bg-tertiary', textColor: 'text-tertiary' },
-  { label: 'Thap', value: 5, color: 'bg-primary', textColor: 'text-primary' },
-];
 
 // ---------- Chat bubble ----------
 
@@ -173,18 +121,49 @@ function StatCard({ stat }: { stat: WeeklyStat }) {
   );
 }
 
+// ---------- Default messages ----------
+
+const DEFAULT_MESSAGES: ChatMessage[] = [
+  {
+    id: '1',
+    sender: 'elder',
+    text: 'Con oi, co tin nhan la gui den dien thoai me',
+    time: '14:20',
+  },
+  {
+    id: '2',
+    sender: 'caregiver',
+    text: 'Me dung bam vao link do nhe, con se kiem tra ngay',
+    time: '14:21',
+  },
+];
+
+const QUICK_REPLIES = [
+  'Me khoe khong?',
+  'Con se kiem tra ngay',
+  'Dung lo, an toan roi a',
+];
+
 // ---------- Main screen ----------
 
 export function ChatScreen() {
+  const { profile } = useAuth();
+  const { data: pairedProfiles } = usePairedProfiles();
+  const pairedPerson = pairedProfiles?.[0] ?? null;
+
+  // Get stats for the first paired elder (or self if elder)
+  const statsUserId = profile?.role === 'caregiver' ? pairedPerson?.id : profile?.id;
+  const { data: stats } = useRiskEventStats(statsUserId ?? undefined);
+
   const [inputText, setInputText] = useState('');
-  const [messages, setMessages] = useState(MOCK_MESSAGES);
+  const [messages, setMessages] = useState(DEFAULT_MESSAGES);
   const scrollRef = useRef<ScrollView>(null);
 
   const handleSend = () => {
     if (inputText.trim().length === 0) return;
     const newMessage: ChatMessage = {
       id: String(Date.now()),
-      sender: 'caregiver',
+      sender: profile?.role === 'elder' ? 'elder' : 'caregiver',
       text: inputText.trim(),
       time: new Date().toLocaleTimeString('vi-VN', {
         hour: '2-digit',
@@ -200,6 +179,27 @@ export function ChatScreen() {
     setInputText(text);
   };
 
+  const weeklyStats: WeeklyStat[] = useMemo(() => [
+    { label: 'Tong canh bao', value: stats?.total ?? 0, icon: 'alert-circle', color: '#0056D2', bg: 'bg-primary-container' },
+    { label: 'SMS lua dao', value: stats?.byType.sms_scam ?? 0, icon: 'mail', color: '#BA1A1A', bg: 'bg-error-container' },
+    { label: 'URL nguy hiem', value: stats?.byType.phishing_url ?? 0, icon: 'globe', color: '#845500', bg: 'bg-tertiary-container' },
+    { label: 'Noi dung dang ngo', value: stats?.byType.suspicious_content ?? 0, icon: 'alert-circle', color: '#845500', bg: 'bg-tertiary-container' },
+  ], [stats]);
+
+  const riskBars = useMemo(() => {
+    const high = (stats?.byLevel.high ?? 0) + (stats?.byLevel.critical ?? 0);
+    const medium = stats?.byLevel.medium ?? 0;
+    const low = (stats?.byLevel.low ?? 0) + (stats?.byLevel.safe ?? 0);
+    const max = Math.max(high + medium + low, 1);
+    return [
+      { label: 'Cao', value: high, color: 'bg-error', textColor: 'text-error', max },
+      { label: 'Trung binh', value: medium, color: 'bg-tertiary', textColor: 'text-tertiary', max },
+      { label: 'Thap', value: low, color: 'bg-primary', textColor: 'text-primary', max },
+    ];
+  }, [stats]);
+
+  const displayName = pairedPerson?.name ?? 'Nguoi than';
+
   return (
     <SafeScreen>
       <ScrollView
@@ -213,9 +213,9 @@ export function ChatScreen() {
           entering={FadeIn.duration(300)}
           className="flex-row items-center border-b border-outline-variant px-5 pb-4 pt-4"
         >
-          <Avatar name="Ba Nguyen Thi Lan" size="md" />
+          <Avatar name={displayName} size="md" />
           <View className="ml-3 flex-1">
-            <TitleText>Ba Nguyen Thi Lan</TitleText>
+            <TitleText>{displayName}</TitleText>
             <View className="flex-row items-center mt-0.5">
               <View className="mr-1.5 h-2.5 w-2.5 rounded-full bg-secondary" />
               <LabelText className="text-secondary text-label-sm">Dang hoat dong</LabelText>
@@ -287,11 +287,11 @@ export function ChatScreen() {
         {/* Weekly Summary Section */}
         <Animated.View entering={FadeInDown.delay(400).duration(400)} className="px-5 pb-8">
           <TitleText className="mb-1">Bao cao tuan</TitleText>
-          <LabelText className="mb-4">25/03 - 31/03/2026</LabelText>
+          <LabelText className="mb-4">7 ngay gan nhat</LabelText>
 
           {/* Stats grid 2x2 */}
           <View className="flex-row flex-wrap justify-between">
-            {WEEKLY_STATS.map((stat) => (
+            {weeklyStats.map((stat) => (
               <StatCard key={stat.label} stat={stat} />
             ))}
           </View>
@@ -299,7 +299,7 @@ export function ChatScreen() {
           {/* Risk level breakdown */}
           <Card variant="outlined" className="mt-3 p-4">
             <LabelText className="mb-3">Muc do rui ro</LabelText>
-            {RISK_BARS.map((bar) => (
+            {riskBars.map((bar) => (
               <View key={bar.label} className="mb-2 flex-row items-center">
                 <Text className={`w-24 font-lexend-medium text-label-lg ${bar.textColor}`}>
                   {bar.label}
@@ -307,7 +307,7 @@ export function ChatScreen() {
                 <View className="flex-1 h-6 rounded-full bg-surface-container-high overflow-hidden mr-3">
                   <View
                     className={`h-full rounded-full ${bar.color}`}
-                    style={{ width: `${(bar.value / 12) * 100}%` }}
+                    style={{ width: `${(bar.value / bar.max) * 100}%` }}
                   />
                 </View>
                 <Text className="font-lexend-semibold text-label-lg text-on-surface w-6 text-right">
@@ -316,15 +316,6 @@ export function ChatScreen() {
               </View>
             ))}
           </Card>
-
-          {/* Previous week button */}
-          <View className="mt-4">
-            <Button
-              title="Xem bao cao tuan truoc"
-              onPress={() => {}}
-              variant="outline"
-            />
-          </View>
         </Animated.View>
       </ScrollView>
     </SafeScreen>

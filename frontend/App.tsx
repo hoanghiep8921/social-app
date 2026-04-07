@@ -19,9 +19,18 @@ import {
 } from '@expo-google-fonts/lexend';
 import { StatusBar } from 'expo-status-bar';
 
+import '@/shared/i18n';
 import { QueryProvider } from '@/core/providers/QueryProvider';
 import { AuthProvider } from '@/core/providers/AuthProvider';
 import { RootNavigator } from '@/core/navigation/RootNavigator';
+import { usePushNotifications } from '@/shared/hooks/usePushNotifications';
+import { useRealtimeNotifications } from '@/shared/hooks/useRealtimeNotifications';
+
+function AppNotifications() {
+  usePushNotifications();
+  useRealtimeNotifications();
+  return null;
+}
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
@@ -58,6 +67,7 @@ export default function App() {
         <QueryProvider>
           <AuthProvider>
             <NavigationContainer>
+              <AppNotifications />
               <StatusBar style="dark" />
               <RootNavigator />
             </NavigationContainer>

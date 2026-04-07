@@ -26,7 +26,7 @@ const OTP_LENGTH = 6;
 const RESEND_SECONDS = 60;
 
 export function OTPVerifyScreen({ navigation, route }: Props) {
-  const { phone } = route.params;
+  const { email } = route.params;
   const { verifyOtp, signInWithOtp } = useAuth();
 
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
@@ -99,20 +99,19 @@ export function OTPVerifyScreen({ navigation, route }: Props) {
       setLoading(true);
       setError('');
 
-      const { error: verifyError } = await verifyOtp(phone, code);
+      const { error: verifyError } = await verifyOtp(email, code);
 
       setLoading(false);
 
       if (verifyError) {
-        setError('M\u00e3 x\u00e1c minh kh\u00f4ng \u0111\u00fang. Vui l\u00f2ng th\u1eed l\u1ea1i.');
+        setError('Mã xác minh không đúng. Vui lòng thử lại.');
         return;
       }
 
       // On success, AuthProvider will detect the session change.
-      // Navigate to ProfileSetup for new users.
       navigation.navigate('ProfileSetup');
     },
-    [phone, verifyOtp, navigation],
+    [email, verifyOtp, navigation],
   );
 
   const handleResend = useCallback(async () => {
@@ -120,9 +119,9 @@ export function OTPVerifyScreen({ navigation, route }: Props) {
     setError('');
     setOtp(Array(OTP_LENGTH).fill(''));
     setCountdown(RESEND_SECONDS);
-    await signInWithOtp(phone);
+    await signInWithOtp(email);
     inputRefs.current[0]?.focus();
-  }, [countdown, phone, signInWithOtp]);
+  }, [countdown, email, signInWithOtp]);
 
   const handleSubmit = useCallback(() => {
     const code = otp.join('');
@@ -151,9 +150,9 @@ export function OTPVerifyScreen({ navigation, route }: Props) {
 
         <View className="flex-1 px-6 pt-4">
           <Animated.View entering={FadeInDown.duration(500).delay(100)}>
-            <HeadlineText>X\u00e1c minh OTP</HeadlineText>
+            <HeadlineText>Xác minh OTP</HeadlineText>
             <BodyText className="mt-2 text-on-surface-variant">
-              Nh\u1eadp m\u00e3 6 s\u1ed1 \u0111\u00e3 g\u1eedi \u0111\u1ebfn {phone}
+              Nhập mã 6 số đã gửi đến {email}
             </BodyText>
           </Animated.View>
 
@@ -199,7 +198,7 @@ export function OTPVerifyScreen({ navigation, route }: Props) {
             <View className="mt-6 items-center">
               <ActivityIndicator size="large" color="#0056D2" />
               <BodyText className="mt-2 text-on-surface-variant">
-                \u0110ang x\u00e1c minh...
+                Đang xác minh...
               </BodyText>
             </View>
           ) : null}
@@ -211,14 +210,14 @@ export function OTPVerifyScreen({ navigation, route }: Props) {
           >
             {countdown > 0 ? (
               <BodyText className="text-on-surface-variant">
-                G\u1eedi l\u1ea1i m\u00e3 sau {countdown}s
+                Gửi lại mã sau {countdown}s
               </BodyText>
             ) : (
               <Pressable
                 onPress={handleResend}
                 className="min-h-[48px] items-center justify-center"
               >
-                <LabelText className="text-primary">G\u1eedi l\u1ea1i m\u00e3</LabelText>
+                <LabelText className="text-primary">Gửi lại mã</LabelText>
               </Pressable>
             )}
           </Animated.View>
@@ -230,7 +229,7 @@ export function OTPVerifyScreen({ navigation, route }: Props) {
           className="px-6 pb-4"
         >
           <Button
-            title="X\u00e1c nh\u1eadn"
+            title="Xác nhận"
             onPress={handleSubmit}
             loading={loading}
             disabled={!isComplete}

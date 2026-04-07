@@ -64,6 +64,7 @@ export function Input({
             error ? 'border border-error' : ''
           } ${className}`}
           placeholderTextColor="#74777F"
+          returnKeyType="done"
           onFocus={handleFocus}
           onBlur={handleBlur}
           {...props}

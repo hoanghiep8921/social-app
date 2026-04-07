@@ -1,15 +1,12 @@
 import React from 'react';
-import { View, Pressable } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { View, Text } from 'react-native';
+import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '@/core/navigation/types';
 import {
   SafeScreen,
-  DisplayText,
   BodyText,
-  TitleText,
-  LabelText,
   Button,
 } from '@/shared/ui';
 
@@ -18,91 +15,92 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'Welcome'>;
 const FEATURES = [
   {
     icon: 'shield-checkmark' as const,
-    label: 'Ph\u00e1t hi\u1ec7n tin nh\u1eafn l\u1eeba \u0111\u1ea3o',
+    label: 'Phát hiện tin nhắn lừa đảo',
+    description: 'AI phân tích và cảnh báo SMS nguy hiểm',
+    color: '#0056D2',
+    bg: 'bg-primary-container',
   },
   {
     icon: 'eye' as const,
-    label: 'Gi\u00e1m s\u00e1t li\u00ean k\u1ebft nguy hi\u1ec3m',
+    label: 'Giám sát liên kết nguy hiểm',
+    description: 'Kiểm tra URL phishing tự động',
+    color: '#845500',
+    bg: 'bg-tertiary-container',
   },
   {
     icon: 'notifications' as const,
-    label: 'C\u1ea3nh b\u00e1o ng\u01b0\u1eddi th\u00e2n k\u1ecbp th\u1eddi',
+    label: 'Cảnh báo người thân kịp thời',
+    description: 'Thông báo ngay cho gia đình khi có rủi ro',
+    color: '#1B6D24',
+    bg: 'bg-secondary-container',
   },
 ] as const;
 
 export function WelcomeScreen({ navigation }: Props) {
   return (
-    <SafeScreen edges={['top', 'bottom']} className="px-6">
-      <View className="flex-1 items-center justify-center">
-        {/* Logo */}
-        <Animated.View
-          entering={FadeInDown.duration(600).delay(100)}
-          className="mb-6 h-28 w-28 items-center justify-center rounded-full bg-primary"
-        >
-          <Ionicons name="shield-checkmark" size={56} color="#FFFFFF" />
-        </Animated.View>
+    <SafeScreen edges={['top', 'bottom']}>
+      <View className="flex-1 px-8">
+        {/* Top spacer */}
+        <View className="flex-[0.15]" />
 
-        {/* App name */}
-        <Animated.View entering={FadeInDown.duration(600).delay(200)}>
-          <DisplayText className="text-center text-primary">
+        {/* Logo + Title */}
+        <Animated.View
+          entering={FadeIn.duration(800).delay(100)}
+          className="items-center"
+        >
+          <View className="mb-5 h-24 w-24 items-center justify-center rounded-3xl bg-primary shadow-lg">
+            <Ionicons name="shield-checkmark" size={48} color="#FFFFFF" />
+          </View>
+
+          <Text className="font-lexend-bold text-display-sm text-primary">
             Guardian
-          </DisplayText>
-        </Animated.View>
+          </Text>
 
-        {/* Tagline */}
-        <Animated.View
-          entering={FadeInDown.duration(600).delay(300)}
-          className="mt-3 px-4"
-        >
-          <BodyText className="text-center text-on-surface-variant">
-            B\u1ea3o v\u1ec7 ng\u01b0\u1eddi th\u00e2n c\u1ee7a b\u1ea1n kh\u1ecfi l\u1eeba \u0111\u1ea3o tr\u1ef1c tuy\u1ebfn
+          <BodyText className="mt-3 text-center text-on-surface-variant px-4">
+            Bảo vệ người thân của bạn{'\n'}khỏi lừa đảo trực tuyến
           </BodyText>
         </Animated.View>
 
         {/* Feature highlights */}
-        <Animated.View
-          entering={FadeInDown.duration(600).delay(450)}
-          className="mt-10 w-full gap-5"
-        >
-          {FEATURES.map((feature) => (
-            <View
+        <View className="mt-12 flex-1">
+          {FEATURES.map((feature, index) => (
+            <Animated.View
               key={feature.icon}
-              className="flex-row items-center gap-4"
+              entering={FadeInDown.duration(500).delay(300 + index * 150)}
+              className="mb-4"
             >
-              <View className="h-12 w-12 items-center justify-center rounded-full bg-primary-container">
-                <Ionicons
-                  name={feature.icon}
-                  size={24}
-                  color="#0056D2"
-                />
+              <View className="flex-row items-center rounded-2xl bg-surface-container-lowest px-5 py-4">
+                <View className={`h-14 w-14 items-center justify-center rounded-2xl ${feature.bg}`}>
+                  <Ionicons name={feature.icon} size={26} color={feature.color} />
+                </View>
+                <View className="ml-4 flex-1">
+                  <Text className="font-lexend-semibold text-title-sm text-on-surface">
+                    {feature.label}
+                  </Text>
+                  <Text className="mt-0.5 font-lexend-regular text-body-sm text-on-surface-variant">
+                    {feature.description}
+                  </Text>
+                </View>
               </View>
-              <TitleText className="flex-1 text-on-surface">
-                {feature.label}
-              </TitleText>
-            </View>
+            </Animated.View>
           ))}
+        </View>
+
+        {/* Bottom CTA */}
+        <Animated.View
+          entering={FadeInDown.duration(600).delay(800)}
+          className="pb-6"
+        >
+          <Button
+            title="Bắt đầu sử dụng"
+            onPress={() => navigation.navigate('PhoneInput')}
+            className="w-full"
+          />
+          <BodyText className="mt-5 text-center text-body-sm text-on-surface-variant">
+            Đăng nhập hoặc tạo tài khoản mới bằng email
+          </BodyText>
         </Animated.View>
       </View>
-
-      {/* Bottom CTA */}
-      <Animated.View
-        entering={FadeInDown.duration(600).delay(600)}
-        className="pb-4"
-      >
-        <Button
-          title="B\u1eaft \u0111\u1ea7u"
-          onPress={() => navigation.navigate('PhoneInput')}
-          className="w-full"
-        />
-        <Pressable
-          onPress={() => navigation.navigate('PhoneInput')}
-          className="mt-4 min-h-[48px] items-center justify-center"
-        >
-          <LabelText className="text-primary">
-            \u0110\u00e3 c\u00f3 t\u00e0i kho\u1ea3n? \u0110\u0103ng nh\u1eadp
-          </LabelText>
-        </Pressable>
-      </Animated.View>
     </SafeScreen>
   );
 }

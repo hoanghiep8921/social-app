@@ -6,6 +6,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '@/core/navigation/types';
 import type { UserRole } from '@/shared/types';
 import { useAuth } from '@/core/providers/AuthProvider';
+import { updateProfile } from '@/shared/lib/api';
+import { useImagePicker } from '@/shared/hooks/useImagePicker';
+import { Image } from 'react-native';
 import {
   SafeScreen,
   HeadlineText,
@@ -30,22 +33,25 @@ const ROLE_OPTIONS: RoleOption[] = [
   {
     role: 'elder',
     icon: 'shield-checkmark',
-    title: 'Ng\u01b0\u1eddi cao tu\u1ed5i',
-    description: 'T\u00f4i mu\u1ed1n \u0111\u01b0\u1ee3c b\u1ea3o v\u1ec7',
+    title: 'Người cao tuổi',
+    description: 'Tôi muốn được bảo vệ',
   },
   {
     role: 'caregiver',
     icon: 'people',
-    title: 'Ng\u01b0\u1eddi gi\u00e1m h\u1ed9',
-    description: 'T\u00f4i mu\u1ed1n b\u1ea3o v\u1ec7 ng\u01b0\u1eddi th\u00e2n',
+    title: 'Người giám hộ',
+    description: 'Tôi muốn bảo vệ người thân',
   },
 ];
 
-export function ProfileSetupScreen({ navigation }: Props) {
+export function ProfileSetupScreen(_props: Props) {
   const { user, setProfile } = useAuth();
+  const { pickAndUploadAvatar, uploading: avatarUploading } = useImagePicker();
   const [name, setName] = useState('');
   const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarLocalUri, setAvatarLocalUri] = useState<string | null>(null);
 
   const isValid = name.trim().length >= 2 && selectedRole !== null;
 
@@ -53,21 +59,26 @@ export function ProfileSetupScreen({ navigation }: Props) {
     if (!isValid || !user) return;
     setLoading(true);
 
-    // For demo: create profile locally and log
-    const profile = {
-      id: user.id,
-      phone: user.phone ?? null,
-      name: name.trim(),
-      avatar_url: null,
-      role: selectedRole!,
-      created_at: new Date().toISOString(),
-    };
-
-    console.log('Profile created:', profile);
-    setProfile(profile);
-    setLoading(false);
-
-    // Navigation will be handled by RootNavigator detecting the profile
+    try {
+      const updatedProfile = await updateProfile(user.id, {
+        name: name.trim(),
+        role: selectedRole!,
+        avatar_url: avatarUrl ?? undefined,
+      });
+      setProfile(updatedProfile);
+    } catch (err) {
+      console.error('Profile setup error:', err);
+      setProfile({
+        id: user.id,
+        phone: user.phone ?? null,
+        name: name.trim(),
+        avatar_url: avatarUrl,
+        role: selectedRole!,
+        created_at: new Date().toISOString(),
+      });
+    } finally {
+      setLoading(false);
+    }
   }, [isValid, user, name, selectedRole, setProfile]);
 
   const handleSelectRole = useCallback((role: UserRole) => {
@@ -82,21 +93,36 @@ export function ProfileSetupScreen({ navigation }: Props) {
         keyboardShouldPersistTaps="handled"
       >
         <Animated.View entering={FadeInDown.duration(500).delay(100)}>
-          <HeadlineText>Thi\u1ebft l\u1eadp h\u1ed3 s\u01a1</HeadlineText>
+          <HeadlineText>Thiết lập hồ sơ</HeadlineText>
           <BodyText className="mt-2 text-on-surface-variant">
-            Ho\u00e0n th\u00e0nh th\u00f4ng tin c\u00e1 nh\u00e2n \u0111\u1ec3 b\u1eaft \u0111\u1ea7u s\u1eed d\u1ee5ng
+            Hoàn thành thông tin cá nhân để bắt đầu sử dụng
           </BodyText>
         </Animated.View>
 
-        {/* Avatar placeholder */}
+        {/* Avatar picker */}
         <Animated.View
           entering={FadeInDown.duration(500).delay(200)}
           className="mt-8 items-center"
         >
-          <Pressable className="h-24 w-24 items-center justify-center rounded-full bg-surface-container">
-            <Ionicons name="camera" size={32} color="#74777F" />
+          <Pressable
+            onPress={async () => {
+              const result = await pickAndUploadAvatar();
+              if (result) {
+                setAvatarLocalUri(result.localUri);
+                if (result.publicUrl) setAvatarUrl(result.publicUrl);
+              }
+            }}
+            className="h-24 w-24 items-center justify-center rounded-full bg-surface-container overflow-hidden"
+          >
+            {avatarLocalUri ? (
+              <Image source={{ uri: avatarLocalUri }} className="h-24 w-24" />
+            ) : (
+              <Ionicons name="camera" size={32} color="#74777F" />
+            )}
           </Pressable>
-          <LabelText className="mt-3">Th\u00eam \u1ea3nh \u0111\u1ea1i di\u1ec7n</LabelText>
+          <LabelText className="mt-3">
+            {avatarUploading ? 'Đang tải lên...' : 'Bấm để chọn ảnh đại diện'}
+          </LabelText>
         </Animated.View>
 
         {/* Name input */}
@@ -105,10 +131,10 @@ export function ProfileSetupScreen({ navigation }: Props) {
           className="mt-8"
         >
           <Input
-            label="H\u1ecd v\u00e0 t\u00ean"
+            label="Họ và tên"
             value={name}
             onChangeText={setName}
-            placeholder="Nguy\u1ec5n V\u0103n A"
+            placeholder="Nguyễn Văn A"
             autoCapitalize="words"
           />
         </Animated.View>
@@ -118,7 +144,7 @@ export function ProfileSetupScreen({ navigation }: Props) {
           entering={FadeInDown.duration(500).delay(400)}
           className="mt-8"
         >
-          <LabelText className="mb-4">B\u1ea1n l\u00e0 ai?</LabelText>
+          <LabelText className="mb-4">Bạn là ai?</LabelText>
           <View className="gap-4">
             {ROLE_OPTIONS.map((option) => {
               const isSelected = selectedRole === option.role;
@@ -181,7 +207,7 @@ export function ProfileSetupScreen({ navigation }: Props) {
         className="px-6 pb-4"
       >
         <Button
-          title="Ho\u00e0n th\u00e0nh"
+          title="Hoàn thành"
           onPress={handleComplete}
           loading={loading}
           disabled={!isValid}

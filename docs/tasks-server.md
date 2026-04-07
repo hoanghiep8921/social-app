@@ -1,396 +1,325 @@
-# Task Registry — Guardian for Elderly (Server Node.js)
+# Task Registry — Guardian for Elderly (Backend — Supabase + Firebase)
 
 ## Status Legend
-- `planned` — Chưa bắt đầu
-- `in-progress` — Đang làm
-- `review` — Đang review
-- `testing` — Đang test
-- `done` — Hoàn thành
+- `planned` — Chua bat dau
+- `in-progress` — Dang lam
+- `review` — Dang review
+- `testing` — Dang test
+- `done` — Hoan thanh
+
+## Tech Stack
+- **Supabase** — PostgreSQL, Auth (Email OTP), Realtime, Edge Functions, Storage
+- **Expo Push API** — Push notifications (thay Firebase cho demo)
+- **Gemini API** — AI analysis (goi tu Edge Function)
 
 ---
 
-### SRV-001: Project Init & Monorepo Setup
-- **Status**: in-progress
-- **SRS**: Section 2 — Architecture, Section 6 — Deployment
-- **Figma**: none
-- **Branch**: feature/SRV-001-project-init
+### SRV-001: Supabase Project Setup
+- **Status**: done
+- **Branch**: feature/SRV-001-supabase-setup
 - **Dependencies**: none
 - **Priority**: P0
-- **Description**: Khởi tạo Node.js TypeScript project với Turborepo monorepo structure. Setup Fastify API Gateway (port 3000). Cấu hình ESLint, Prettier, Vitest. Docker Compose cho development environment (PostgreSQL, MongoDB, Redis, MinIO).
-- **Requirements**: Section 2, Section 6
+- **Description**: Khoi tao Supabase project (local + hosted). Tao database schema, enable Realtime, cau hinh RLS policies co ban. Setup Supabase client SDK trong frontend.
 - **Acceptance Criteria**:
-  - [ ] Turborepo monorepo với packages: api-gateway, user-service, guardian-service, ai-service, alert-service, community-service, shared
-  - [ ] TypeScript strict mode toàn project
-  - [ ] Fastify API Gateway chạy trên port 3000
-  - [ ] Docker Compose: PostgreSQL, MongoDB, Redis, MinIO, OpenSearch
-  - [ ] ESLint + Prettier configured
-  - [ ] Vitest test runner configured
-  - [ ] Health check endpoint: GET /health
-  - [ ] Shared package: types, utils, errors, logger
+  - [x] Supabase local chay duoc (`npx supabase start`)
+  - [x] Tao bang: `profiles`, `guardian_pairs`, `risk_events`, `alerts`, `devices`
+  - [x] Enable Realtime tren: `risk_events`, `alerts`, `guardian_pairs`
+  - [x] RLS policies co ban cho moi bang (user chi doc/ghi data cua minh)
+  - [x] Supabase client khoi tao trong `frontend/src/shared/lib/supabase.ts`
+  - [x] Seed script voi du lieu mau de test
+  - [x] Migration files trong `supabase/migrations/`
 
 ---
 
-### SRV-002: User Service — Auth & OTP
-- **Status**: planned
-- **SRS**: Section 3 — User Service
-- **Figma**: none
-- **Branch**: feature/SRV-002-user-auth-otp
+### SRV-002: Supabase Auth — Email OTP
+- **Status**: done
+- **Branch**: feature/SRV-002-supabase-auth
 - **Dependencies**: SRV-001
 - **Priority**: P0
-- **Description**: Implement User Service (port 3001) với auth flow: OTP gửi SMS, verify OTP, JWT token generation (access + refresh), token refresh, logout. Prisma + PostgreSQL. Bcrypt rounds=12 cho password hashing.
-- **Requirements**: User Service — Auth, OTP
+- **Description**: Cau hinh Supabase Auth voi Email OTP. Tao trigger tu dong tao profile khi user dang ky. Session tu dong refresh boi Supabase client SDK.
 - **Acceptance Criteria**:
-  - [ ] POST /api/v1/auth/otp/send — Gửi OTP qua SMS (6 số, TTL 5 phút)
-  - [ ] POST /api/v1/auth/otp/verify — Verify OTP → JWT tokens
-  - [ ] POST /api/v1/auth/refresh — Refresh access token
-  - [ ] POST /api/v1/auth/logout — Invalidate refresh token
-  - [ ] JWT access token TTL: 15 phút
-  - [ ] JWT refresh token TTL: 30 ngày
-  - [ ] Rate limit OTP: max 5 lần/số/giờ
-  - [ ] Prisma schema: users, otp_codes, refresh_tokens
-  - [ ] Bcrypt rounds=12
-  - [ ] Zod validation cho tất cả input
-  - [ ] Unit tests ≥ 80% coverage
+  - [x] Enable Email OTP provider trong Supabase Auth
+  - [x] `signInWithOtp({ email })` hoat dong
+  - [x] `verifyOtp({ email, token, type: 'email' })` tra ve session
+  - [x] Email template chua `{{ .Token }}` (ma OTP 6 so)
+  - [x] Trigger SQL: tu dong tao row trong `profiles` khi co user moi trong `auth.users`
+  - [x] Profile mac dinh role = 'elder'
+  - [x] Supabase client tu dong refresh session (khong can code them)
+  - [x] Sign out xoa session
+  - [x] Deep link callback cho email confirmation
 
 ---
 
-### SRV-003: User Service — Guardian Pairing
-- **Status**: planned
-- **SRS**: Section 3 — User Service (Pairing)
-- **Figma**: none
-- **Branch**: feature/SRV-003-guardian-pairing
+### SRV-003: RLS Policies — Row Level Security
+- **Status**: done
+- **Branch**: feature/SRV-003-rls-policies
+- **Dependencies**: SRV-001
+- **Priority**: P0
+- **Description**: Dinh nghia RLS policies day du cho moi bang. Dam bao user chi truy cap data cua minh, caregiver doc duoc data cua elder da pair.
+- **Acceptance Criteria**:
+  - [x] `profiles`: user doc/sua profile cua minh, caregiver doc profile elder da pair
+  - [x] `guardian_pairs`: chi elder va caregiver lien quan moi doc/sua
+  - [x] `risk_events`: elder doc event cua minh, caregiver doc event cua elder da pair
+  - [x] `alerts`: elder va caregiver lien quan moi doc, caregiver co the acknowledge
+  - [x] `devices`: user chi doc/ghi device cua minh
+  - [x] Test RLS bang cach goi API voi user khac nhau
+  - [x] Migration file cho tat ca policies
+
+---
+
+### SRV-004: Guardian Pairing — Edge Function
+- **Status**: done
+- **Branch**: feature/SRV-004-guardian-pairing
 - **Dependencies**: SRV-002
 - **Priority**: P0
-- **Description**: Implement luồng ghép cặp Elder ↔ Caregiver. QR code generation, pairing request/accept/reject, unpair. Publish event user.paired lên Kafka.
-- **Requirements**: User Service — Pairing
+- **Description**: Edge Function xu ly luong ghep cap Elder - Caregiver qua QR code. Generate pairing token, verify va tao guardian_pair.
 - **Acceptance Criteria**:
-  - [ ] POST /api/v1/users/pairing/qr — Generate QR code (chứa pairing token, TTL 10 phút)
-  - [ ] POST /api/v1/users/pairing/request — Caregiver gửi request sau khi scan QR
-  - [ ] POST /api/v1/users/pairing/accept — Elder accept pairing
-  - [ ] POST /api/v1/users/pairing/reject — Elder reject pairing
-  - [ ] DELETE /api/v1/users/pairing — Unpair
-  - [ ] GET /api/v1/users/pairing/status — Trạng thái pairing hiện tại
-  - [ ] Prisma schema: guardian_pairs (elder_id, caregiver_id, status, paired_at)
-  - [ ] 1 Elder → N Caregiver, 1 Caregiver → N Elder
-  - [ ] Publish user.paired event lên Kafka sau khi pair thành công
-  - [ ] Notification cho cả 2 bên khi pair/unpair
+  - [x] Edge Function: `create-pairing` — Elder tao pairing token (TTL 10 phut)
+  - [x] Edge Function: `accept-pairing` — Caregiver scan QR, gui token de pair
+  - [x] Tao row trong `guardian_pairs` voi status = 'active'
+  - [x] 1 Elder co the pair voi nhieu Caregiver
+  - [x] 1 Caregiver co the pair voi nhieu Elder
+  - [x] Realtime update khi pair thanh cong (ca 2 ben nhan duoc)
+  - [x] Unpair: update status = 'inactive'
 
 ---
 
-### SRV-004: Guardian Service — Risk Event Ingestion
-- **Status**: planned
-- **SRS**: Section 3 — Guardian Service
-- **Figma**: none
-- **Branch**: feature/SRV-004-guardian-risk-events
+### SRV-005: Risk Event — Edge Function + AI Analysis
+- **Status**: done
+- **Branch**: feature/SRV-005-risk-events
+- **Dependencies**: SRV-001, SRV-006
+- **Priority**: P0
+- **Description**: Edge Function nhan risk event tu mobile, goi Gemini API phan tich, luu ket qua vao `risk_events`, tu dong tao `alerts` cho caregiver.
+- **Acceptance Criteria**:
+  - [x] Edge Function: `analyze-risk` — nhan { type, content, deviceId }
+  - [x] Goi Gemini API phan tich noi dung (SMS, URL, text)
+  - [x] Luu vao `risk_events` voi `ai_analysis` JSONB
+  - [x] Risk levels: safe, low, medium, high, critical
+  - [x] Neu risk >= medium: tu dong tao row trong `alerts` cho moi caregiver da pair
+  - [x] Realtime tu dong push alert den caregiver (Supabase Realtime)
+  - [x] Goi Edge Function `send-push` de gui FCM notification
+  - [x] Idempotency: check duplicate content trong 5 phut gan nhat
+
+---
+
+### SRV-006: AI Analysis — Gemini Integration
+- **Status**: done
+- **Branch**: feature/SRV-006-ai-gemini
 - **Dependencies**: SRV-001
 - **Priority**: P0
-- **Description**: Implement Guardian Service (port 3002) nhận risk events từ mobile devices. Idempotency key để tránh duplicate. Outbox Pattern cho reliable Kafka publishing. MongoDB storage.
-- **Requirements**: Guardian Service — Risk events
+- **Description**: Module goi Gemini API de phan tich noi dung nghi ngo. Structured prompt template cho tung loai content (SMS, URL, text). Duoc goi tu Edge Function.
 - **Acceptance Criteria**:
-  - [ ] POST /api/v1/guardian/events — Nhận risk event từ device
-  - [ ] Request body: { type, content, deviceId, userId, metadata, idempotencyKey }
-  - [ ] Event types: sms_scam, phishing_url, suspicious_content
-  - [ ] Idempotency: duplicate idempotencyKey → return existing result, không process lại
-  - [ ] Outbox Pattern: lưu event vào outbox collection → background job publish lên Kafka
-  - [ ] Kafka topic: risk.detected
-  - [ ] MongoDB schema: risk_events, risk_outbox
-  - [ ] P95 latency < 400ms tại 1000 RPS
-  - [ ] Validation: Zod schema cho mọi event type
-  - [ ] GET /api/v1/guardian/events?userId=X — Lịch sử events của user
+  - [x] Gemini API client trong Edge Function (deno)
+  - [x] Prompt template cho SMS scam detection (tieng Viet)
+  - [x] Prompt template cho phishing URL detection
+  - [x] Prompt template cho suspicious content analysis
+  - [x] Response format: { riskLevel, confidence, explanation, category }
+  - [x] Timeout: 10s cho moi LLM call
+  - [x] Error handling: tra ve risk_level = 'low' neu AI fail (safe default)
 
 ---
 
-### SRV-005: Guardian Service — Risk Event Processing
-- **Status**: planned
-- **SRS**: Section 3 — Guardian Service (Processing)
-- **Figma**: none
-- **Branch**: feature/SRV-005-risk-processing
-- **Dependencies**: SRV-004, SRV-006
-- **Priority**: P0
-- **Description**: Consume risk.detected từ Kafka, gọi AI Service để phân tích, cập nhật risk level, publish risk.acknowledged. Orchestrate flow: receive → AI analysis → store result → notify.
-- **Requirements**: Guardian Service — Processing pipeline
-- **Acceptance Criteria**:
-  - [ ] Kafka consumer cho topic risk.detected
-  - [ ] Gọi AI Service để phân tích nội dung
-  - [ ] Cập nhật risk_events với AI analysis result
-  - [ ] Risk levels: safe, low, medium, high, critical
-  - [ ] Publish risk.acknowledged lên Kafka (với analysis result)
-  - [ ] Manual commit cho at-least-once delivery
-  - [ ] Retry logic: max 3 lần, exponential backoff
-  - [ ] DLQ cho events fail sau max retry
-  - [ ] Metrics: processing time, success/fail rate
-
----
-
-### SRV-006: AI Service — LLM Orchestration
-- **Status**: planned
-- **SRS**: Section 3 — AI Service
-- **Figma**: none
-- **Branch**: feature/SRV-006-ai-service
+### SRV-007: Firebase Push Notification — Edge Function
+- **Status**: done
+- **Branch**: feature/SRV-007-firebase-push
 - **Dependencies**: SRV-001
 - **Priority**: P0
-- **Description**: Implement AI Service (port 3003) orchestrate LLM calls. Gemini là primary, Claude là fallback. Redis caching cho kết quả phân tích. Circuit breaker cho external API calls.
-- **Requirements**: AI Service
+- **Description**: Edge Function gui push notification qua Firebase Cloud Messaging (FCM). Duoc goi khi co alert moi hoac event quan trong.
 - **Acceptance Criteria**:
-  - [ ] POST /api/v1/ai/analyze — Phân tích nội dung (SMS, URL, text)
-  - [ ] Request: { type, content, context }
-  - [ ] Response: { riskLevel, confidence, explanation, category }
-  - [ ] Primary LLM: Gemini API
-  - [ ] Fallback LLM: Claude API (khi Gemini fail/timeout)
-  - [ ] Circuit breaker: open sau 5 failures trong 60s, half-open sau 30s
-  - [ ] Redis cache: hash(content) → result, TTL 24h
-  - [ ] Cache hit → return cached, không gọi LLM
-  - [ ] Timeout: 5s cho mỗi LLM call
-  - [ ] Rate limiting: max 100 requests/min cho LLM APIs
-  - [ ] Structured prompt templates cho mỗi content type
+  - [x] Edge Function: `send-push` — gui FCM notification
+  - [x] Input: { userId, title, body, data }
+  - [x] Lookup FCM token tu bang `devices`
+  - [x] Gui FCM message voi payload: { notification: { title, body }, data }
+  - [x] Ho tro gui cho nhieu devices cua 1 user
+  - [x] Firebase Admin SDK init trong Edge Function
+  - [x] Luu notification log (optional, trong `alerts.status`)
 
 ---
 
-### SRV-007: Alert Service — Push Notification Delivery
-- **Status**: planned
-- **SRS**: Section 3 — Alert Service
-- **Figma**: none
-- **Branch**: feature/SRV-007-alert-push
+### SRV-008: Device Registration — FCM Token
+- **Status**: done
+- **Branch**: feature/SRV-008-device-registration
 - **Dependencies**: SRV-001
 - **Priority**: P0
-- **Description**: Implement Alert Service (port 3004) gửi push notification qua FCM/APNs. BullMQ job queue cho reliable delivery. Retry với exponential backoff. Dead Letter Queue cho failed notifications.
-- **Requirements**: Alert Service — Push notification
+- **Description**: API luu/cap nhat FCM token cua device. Frontend goi khi app khoi dong hoac token thay doi.
 - **Acceptance Criteria**:
-  - [ ] Kafka consumer cho topic risk.acknowledged
-  - [ ] Lookup caregivers của Elder bị alert
-  - [ ] BullMQ job: gửi FCM notification cho mỗi caregiver device
-  - [ ] FCM payload: { title, body, data: { alertId, type, elderId } }
-  - [ ] APNs support cho iOS devices
-  - [ ] Retry: max 3 lần, exponential backoff (1s, 4s, 16s)
-  - [ ] DLQ cho notifications fail sau max retry
-  - [ ] FCM delivery < 5s (P95)
-  - [ ] POST /api/v1/alerts — Tạo alert thủ công (admin)
-  - [ ] GET /api/v1/alerts?userId=X — Lịch sử alerts
-  - [ ] PATCH /api/v1/alerts/:id/acknowledge — Caregiver xác nhận đã xem
-  - [ ] Publish alert.sent lên Kafka
+  - [x] Supabase client insert/upsert vao bang `devices`
+  - [x] Fields: user_id, fcm_token, platform (ios/android)
+  - [x] Upsert: neu device da ton tai thi update token
+  - [x] Xoa token khi user logout
+  - [x] RLS: user chi doc/ghi device cua minh
 
 ---
 
-### SRV-008: Alert Service — Weekly Summary
-- **Status**: planned
-- **SRS**: Section 3 — Alert Service (Summary)
-- **Figma**: none
-- **Branch**: feature/SRV-008-weekly-summary
-- **Dependencies**: SRV-007
+### SRV-009: Alert Acknowledge & History
+- **Status**: done
+- **Branch**: feature/SRV-009-alert-management
+- **Dependencies**: SRV-005
 - **Priority**: P1
-- **Description**: Cron job hàng tuần tổng hợp risk events → tạo weekly summary report cho mỗi Caregiver. Gửi push notification với summary. Lưu report cho xem lại.
-- **Requirements**: Alert Service — Weekly summaries
+- **Description**: Caregiver co the acknowledge alert (da xem). API lay lich su alerts va risk events co pagination.
 - **Acceptance Criteria**:
-  - [ ] Cron job chạy Chủ nhật 9:00 AM (timezone user)
-  - [ ] Aggregate risk_events 7 ngày gần nhất per Elder
-  - [ ] Summary: total alerts, by category (sms/url/content), by severity
-  - [ ] Lưu summary report vào DB
-  - [ ] Push notification cho Caregiver: "Báo cáo tuần cho [Elder name]"
-  - [ ] GET /api/v1/summaries?userId=X — Lịch sử reports
-  - [ ] GET /api/v1/summaries/:id — Chi tiết 1 report
-  - [ ] Skip summary nếu 0 events trong tuần
+  - [x] Update `alerts.status` = 'acknowledged', set `acknowledged_at`
+  - [x] RLS cho phep caregiver update alert cua minh
+  - [x] Query risk_events theo user_id, co pagination (cursor-based)
+  - [x] Query alerts theo caregiver_id, co pagination
+  - [x] Filter theo: status, risk_level, date range
+  - [x] Realtime update khi alert duoc acknowledge
 
 ---
 
-### SRV-009: Kafka — Event Streaming Setup
-- **Status**: planned
-- **SRS**: Section 4 — Kafka
-- **Figma**: none
-- **Branch**: feature/SRV-009-kafka-setup
-- **Dependencies**: SRV-001
-- **Priority**: P0
-- **Description**: Setup Kafka infrastructure và event streaming. Tạo topics, configure producers/consumers, implement DLQ strategy. Manual commit cho at-least-once delivery.
-- **Requirements**: Section 4 — Kafka
-- **Acceptance Criteria**:
-  - [ ] Kafka broker trong Docker Compose
-  - [ ] Topics: risk.detected, risk.acknowledged, alert.sent, user.paired, community.moderation
-  - [ ] Shared Kafka producer/consumer utilities
-  - [ ] Manual commit consumer (at-least-once delivery)
-  - [ ] DLQ topics: *.dlq cho mỗi topic chính
-  - [ ] DLQ retention: 30 ngày
-  - [ ] Schema registry hoặc Zod validation cho event payloads
-  - [ ] Admin endpoint: GET /api/v1/kafka/health — Kafka connection status
-  - [ ] Consumer group management
-
----
-
-### SRV-010: API Gateway — Routing & Middleware
-- **Status**: planned
-- **SRS**: Section 2 — API Gateway
-- **Figma**: none
-- **Branch**: feature/SRV-010-api-gateway
-- **Dependencies**: SRV-001
-- **Priority**: P0
-- **Description**: Fastify API Gateway (port 3000) làm entry point. Routing requests đến services. Middleware: JWT verification, rate limiting, CORS, request logging, error handling.
-- **Requirements**: Section 2 — API Gateway
-- **Acceptance Criteria**:
-  - [ ] Route /api/v1/auth/* → User Service (3001)
-  - [ ] Route /api/v1/users/* → User Service (3001)
-  - [ ] Route /api/v1/guardian/* → Guardian Service (3002)
-  - [ ] Route /api/v1/ai/* → AI Service (3003)
-  - [ ] Route /api/v1/alerts/* → Alert Service (3004)
-  - [ ] Route /api/v1/community/* → Community Service (3005)
-  - [ ] JWT verification middleware (skip cho auth routes)
-  - [ ] Rate limiting: 100 req/min per IP (configurable)
-  - [ ] CORS configuration
-  - [ ] Request/response logging (structured JSON)
-  - [ ] Global error handler với error codes
-  - [ ] Request ID tracking (X-Request-Id)
-
----
-
-### SRV-011: WebSocket — Realtime Communication
-- **Status**: planned
-- **SRS**: Section 3 — Alert Engine (Realtime)
-- **Figma**: none
-- **Branch**: feature/SRV-011-websocket
-- **Dependencies**: SRV-010
-- **Priority**: P1
-- **Description**: WebSocket server cho realtime communication. Push alerts đến Elder/Caregiver ngay lập tức. Chat messages giữa Elder ↔ Caregiver. Connection management với Redis pub/sub.
-- **Requirements**: Realtime communication
-- **Acceptance Criteria**:
-  - [ ] WebSocket endpoint: ws://gateway/ws
-  - [ ] JWT authentication trên WebSocket handshake
-  - [ ] Channel: alerts:{userId} — realtime alerts
-  - [ ] Channel: chat:{pairId} — chat messages
-  - [ ] Redis pub/sub cho multi-instance broadcasting
-  - [ ] Heartbeat/ping-pong (30s interval)
-  - [ ] Auto reconnect handling (client-side guidance)
-  - [ ] Connection tracking: online/offline status per user
-  - [ ] Graceful disconnect cleanup
-
----
-
-### SRV-012: Community Service (Phase 3)
-- **Status**: planned
-- **SRS**: Section 3 — Community Service
-- **Figma**: none
-- **Branch**: feature/SRV-012-community-service
-- **Dependencies**: SRV-010
+### SRV-010: Weekly Summary — Edge Function (Cron)
+- **Status**: done
+- **Branch**: feature/SRV-010-weekly-summary
+- **Dependencies**: SRV-005
 - **Priority**: P2
-- **Description**: Implement Community Service (port 3005) cho feed, posts, comments, groups. Content moderation với Kafka event. Phase 3 feature.
-- **Requirements**: Community Service
+- **Description**: Edge Function chay theo lich (cron) tong hop risk events hang tuan, gui push notification summary cho caregiver.
 - **Acceptance Criteria**:
-  - [ ] CRUD posts: POST/GET/PUT/DELETE /api/v1/community/posts
-  - [ ] CRUD comments: POST/GET /api/v1/community/posts/:id/comments
-  - [ ] Like/unlike: POST/DELETE /api/v1/community/posts/:id/like
-  - [ ] Groups: CRUD /api/v1/community/groups
-  - [ ] Join/leave group: POST/DELETE /api/v1/community/groups/:id/members
-  - [ ] Feed: GET /api/v1/community/feed (paginated, sorted by created_at)
-  - [ ] Report: POST /api/v1/community/posts/:id/report
-  - [ ] Publish community.moderation event cho reported content
-  - [ ] MongoDB storage: posts, comments, groups, memberships
-  - [ ] Image upload → MinIO
+  - [x] Edge Function: `weekly-summary` — chay moi Chu nhat 9:00 AM
+  - [x] Supabase Cron (pg_cron) trigger Edge Function
+  - [x] Aggregate risk_events 7 ngay gan nhat per Elder
+  - [x] Summary: total alerts, theo category, theo severity
+  - [x] Gui push notification cho Caregiver voi summary
+  - [x] Skip neu 0 events trong tuan
+  - [x] Luu summary vao bang `weekly_summaries` (optional)
 
 ---
 
-### SRV-013: Database Schemas & Migrations
-- **Status**: planned
-- **SRS**: Section 3 — DB Schemas
-- **Figma**: none
-- **Branch**: feature/SRV-013-db-schemas
+### SRV-011: Supabase Storage — Avatar & Media
+- **Status**: done
+- **Branch**: feature/SRV-011-storage
 - **Dependencies**: SRV-001
-- **Priority**: P0
-- **Description**: Define và migrate tất cả database schemas. Prisma cho PostgreSQL (User Service), Mongoose cho MongoDB (Guardian, Community). Redis key patterns.
-- **Requirements**: Section 3 — All DB schemas
+- **Priority**: P2
+- **Description**: Cau hinh Supabase Storage cho upload avatar va media. RLS policies cho storage buckets.
 - **Acceptance Criteria**:
-  - [ ] Prisma schema: users, otp_codes, refresh_tokens, guardian_pairs, devices, notification_preferences
-  - [ ] Mongoose schema: risk_events, risk_outbox, alerts, weekly_summaries
-  - [ ] Mongoose schema (Community): posts, comments, groups, memberships, reports
-  - [ ] Redis key patterns documented: cache:*, session:*, ratelimit:*, circuit:*
-  - [ ] Migration scripts cho PostgreSQL (Prisma migrate)
-  - [ ] Seed scripts cho development data
-  - [ ] Indexes defined cho frequently queried fields
+  - [x] Bucket `avatars` — profile pictures
+  - [x] Bucket `media` — screenshots, evidence images
+  - [x] RLS: user chi upload/doc file cua minh
+  - [x] Caregiver doc duoc media cua elder da pair
+  - [x] Max file size: 5MB
+  - [x] Accepted types: image/jpeg, image/png, image/webp
+  - [x] Auto-generate public URL sau khi upload
 
 ---
 
-### SRV-014: CI/CD & Deployment
-- **Status**: planned
-- **SRS**: Section 6 — Deployment
-- **Figma**: none
-- **Branch**: feature/SRV-014-cicd
+### SRV-012: Database Indexes & Optimization
+- **Status**: done
+- **Branch**: feature/SRV-012-db-optimization
+- **Dependencies**: SRV-001
+- **Priority**: P2
+- **Description**: Tao indexes cho cac truong thuong query. Dam bao performance tot cho ~100 users.
+- **Acceptance Criteria**:
+  - [x] Index: `risk_events(user_id, created_at)`
+  - [x] Index: `alerts(caregiver_id, status)`
+  - [x] Index: `guardian_pairs(elder_id)`, `guardian_pairs(caregiver_id)`
+  - [x] Index: `devices(user_id)`
+  - [x] Index: `profiles(phone)`
+  - [x] Migration file cho tat ca indexes
+
+---
+
+### SRV-013: Seed Data & Testing
+- **Status**: done
+- **Branch**: feature/SRV-013-seed-testing
+- **Dependencies**: SRV-003
+- **Priority**: P1
+- **Description**: Tao seed data de test app. Bao gom users, pairs, risk events, alerts. Script chay duoc lap lai.
+- **Acceptance Criteria**:
+  - [x] Seed script: 5 elders + 3 caregivers
+  - [x] 3 guardian_pairs (active)
+  - [x] 20 risk_events (mix cac loai va muc do)
+  - [x] 10 alerts (mix pending/sent/acknowledged)
+  - [x] Script idempotent: chay lai khong bi duplicate
+  - [x] `npx supabase db reset` chay seed tu dong
+  - [x] Documented trong README
+
+---
+
+### SRV-014: Community — Posts, Comments, Likes
+- **Status**: done
+- **Branch**: feature/SRV-014-community
 - **Dependencies**: SRV-001
 - **Priority**: P1
-- **Description**: GitHub Actions CI/CD pipeline: lint, test, security scan, Docker build, deploy. Docker Compose cho dev, GKE cho staging/production.
-- **Requirements**: Section 6 — Deployment
+- **Description**: Tao bang posts, comments, likes cho tinh nang cong dong. RLS cho phep tat ca user doc, chi owner ghi. DB triggers tu dong cap nhat likes_count va comments_count.
 - **Acceptance Criteria**:
-  - [ ] GitHub Actions workflow: lint → test → build → deploy
-  - [ ] Lint: ESLint + Prettier check
-  - [ ] Test: Vitest + coverage report
-  - [ ] Security: npm audit, OWASP ZAP scan
-  - [ ] Docker: Multi-stage Dockerfile per service
-  - [ ] Docker Compose: full stack local development
-  - [ ] GKE deployment manifests (staging + production)
-  - [ ] Environment variable management (secrets)
-  - [ ] Blue-green deployment strategy
+  - [x] Bang `posts` voi user_id, content, image_url, group_tag, likes_count, comments_count
+  - [x] Bang `comments` voi post_id, user_id, content
+  - [x] Bang `likes` voi post_id, user_id (UNIQUE)
+  - [x] RLS: tat ca doc duoc, owner insert/update/delete
+  - [x] Trigger tu dong cap nhat likes_count khi like/unlike
+  - [x] Trigger tu dong cap nhat comments_count khi comment/delete
+  - [x] Indexes cho cac truong thuong query
+  - [x] Enable Realtime tren posts, comments
+  - [x] Migration file: `20260406000001_community_tables.sql`
 
 ---
 
-### SRV-015: Monitoring & Observability
-- **Status**: planned
-- **SRS**: Section 6 — Monitoring
-- **Figma**: none
-- **Branch**: feature/SRV-015-monitoring
-- **Dependencies**: SRV-001
+### SRV-015: Community Enhancements — Reactions, Risk Badge
+- **Status**: done
+- **Branch**: feature/SRV-015-community-enhance
+- **Dependencies**: SRV-014
 - **Priority**: P1
-- **Description**: Setup Prometheus + Grafana monitoring. Structured logging. PagerDuty/Slack alerting cho critical issues. SLA tracking: 99.5% uptime.
-- **Requirements**: Section 6 — Monitoring
+- **Description**: Them reaction da dang (6 loai kieu Facebook), AI risk badge tren bai viet, hien thi so luong tung reaction rieng biet.
 - **Acceptance Criteria**:
-  - [ ] Prometheus metrics endpoint per service (/metrics)
-  - [ ] Grafana dashboards: request rate, latency, error rate, Kafka lag
-  - [ ] Structured JSON logging (Winston/Pino)
-  - [ ] Log aggregation (OpenSearch/ELK)
-  - [ ] Alerting rules: error rate > 1%, latency P95 > 1s, Kafka consumer lag > 1000
-  - [ ] PagerDuty integration cho P0 alerts
-  - [ ] Slack webhook cho P1 alerts
-  - [ ] SLA dashboard: uptime tracking
-  - [ ] Distributed tracing (OpenTelemetry)
+  - [x] Column `likes.reaction` (like|love|haha|wow|sad|angry)
+  - [x] Column `posts.risk_level` (AI moderation khi dang bai)
+  - [x] Toggle like voi reaction: cung reaction = unlike, khac reaction = update
+  - [x] Query posts voi join likes de lay tat ca reactions
+  - [x] Hien thi tung reaction rieng: 👍3 ❤️2 😡1
 
 ---
 
-### SRV-016: Security — OWASP & Encryption
-- **Status**: planned
-- **SRS**: Section 5 — Non-functional (Security)
-- **Figma**: none
-- **Branch**: feature/SRV-016-security
+### SRV-016: Auth Trigger Update — Email Name
+- **Status**: done
+- **Branch**: feature/SRV-016-auth-email
 - **Dependencies**: SRV-002
-- **Priority**: P1
-- **Description**: Implement OWASP Top 10 compliance. AES-256-GCM encryption cho sensitive data. Input validation (Zod). SQL injection prevention. Helmet headers.
-- **Requirements**: Section 5 — Security
+- **Priority**: P0
+- **Description**: Sua auth trigger de lay ten tu email khi dang ky. Doi tu Phone OTP sang Email OTP. Push notification doi sang Expo Push API.
 - **Acceptance Criteria**:
-  - [ ] AES-256-GCM encryption cho PII fields trong DB
-  - [ ] Bcrypt rounds=12 cho password/token hashing
-  - [ ] Zod validation cho 100% API inputs
-  - [ ] Parameterized queries (Prisma handles this)
-  - [ ] Helmet security headers
-  - [ ] CORS whitelist (chỉ mobile app domains)
-  - [ ] Rate limiting per endpoint (stricter cho auth)
-  - [ ] No sensitive data in logs (PII masking)
-  - [ ] Dependency audit (npm audit) trong CI
-  - [ ] OWASP ZAP scan pass
+  - [x] Trigger `handle_new_user`: name = SPLIT_PART(email, '@', 1)
+  - [x] Trigger luu email vao profiles.phone (backward compat)
+  - [x] Edge Functions deploy voi --no-verify-jwt (ES256 JWT)
+  - [x] Push notification dung Expo Push API thay Firebase
+  - [x] Frontend goi Edge Functions bang fetch() voi JWT + apikey headers
 
 ---
 
-### SRV-017: Testing — Unit, Integration & Load
-- **Status**: planned
-- **SRS**: Section 7 — Testing
-- **Figma**: none
-- **Branch**: feature/SRV-017-testing
+### SRV-017: Friendships — Search, Add, Accept/Reject
+- **Status**: done
+- **Branch**: feature/SRV-017-friendships
 - **Dependencies**: SRV-001
 - **Priority**: P1
-- **Description**: Test infrastructure: Vitest unit tests, Testcontainers cho integration tests, Supertest cho API tests, k6 load testing, Pact contract testing.
-- **Requirements**: Section 7 — Testing
+- **Description**: He thong ket ban: tim kiem user theo ten, gui/nhan loi moi ket ban, chap nhan/tu choi, huy ket ban. Xem ho so nguoi khac.
 - **Acceptance Criteria**:
-  - [ ] Vitest unit tests cho business logic (≥ 80% coverage)
-  - [ ] Testcontainers: PostgreSQL, MongoDB, Redis, Kafka cho integration tests
-  - [ ] Supertest: API endpoint tests cho mỗi service
-  - [ ] k6 load test scripts: POST /guardian/events tại 1000 RPS
-  - [ ] Pact contract tests: Mobile ↔ API Gateway
-  - [ ] Test data factories (faker)
-  - [ ] CI pipeline chạy tất cả tests
-  - [ ] Coverage report publish lên PR
+  - [x] Bang `friendships` (requester_id, receiver_id, status: pending|accepted|rejected)
+  - [x] RLS: ca 2 phia doc duoc, requester insert, ca 2 update/delete
+  - [x] Policy `profiles_search`: tat ca user co the tim kiem profiles
+  - [x] API: searchUsers, sendFriendRequest, respondFriendRequest, removeFriend
+  - [x] API: getMyFriends, getPendingRequests, getFriendshipStatus
+  - [x] FriendsScreen: 3 tab (Ban be, Loi moi voi badge, Tim kiem)
+  - [x] UserProfileScreen: xem ho so + nut ket ban + trang thai
+  - [x] Truy cap tu GuardianScreen header + CommunityScreen author tap
+  - [x] Realtime tren bang friendships
 
 ---
 
-*Tổng: 17 tasks | Tất cả status: planned*
-*Được bóc tách từ docs/SRS_Server_NodeJS.docx — Guardian for Elderly Server v1.0*
+### SRV-018: Post Visibility + Realtime Notifications + Guardian Detail
+- **Status**: done
+- **Branch**: feature/SRV-018-visibility-realtime
+- **Dependencies**: SRV-014, SRV-017
+- **Priority**: P1
+- **Description**: Them 3 che do hien thi bai viet (public/friends/private) voi RLS loc theo friendship. Them realtime in-app notifications qua Supabase Realtime. Them man hinh chi tiet nguoi giam ho voi chuc nang xoa. Them ngay sinh + tu dong tinh role theo tuoi.
+- **Acceptance Criteria**:
+  - [x] Column `posts.visibility` (public|friends|private)
+  - [x] Column `profiles.date_of_birth` (DATE)
+  - [x] RLS policy `posts_select_visible`: loc theo visibility + friendship
+  - [x] UI chon visibility khi tao bai (toggle: Cong khai → Ban be → Rieng tu)
+  - [x] Hien icon visibility tren moi post
+  - [x] Supabase Realtime listener: friendships, alerts, guardian_pairs
+  - [x] In-app Alert khi nhan loi moi ket ban / chap nhan
+  - [x] GuardianDetailScreen: thong tin + thong ke + xoa nguoi giam ho
+  - [x] EditProfile: chon ngay sinh, tu dong role (>= 60 = elder)
+
+---
+
+*Tong: 18 tasks | Tat ca: done*
+*Kien truc: Supabase BaaS + Expo Push + Gemini AI — khong custom server, phu hop demo ~100 users*

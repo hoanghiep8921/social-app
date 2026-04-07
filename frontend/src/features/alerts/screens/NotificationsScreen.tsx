@@ -1,5 +1,5 @@
-import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, View, Text } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Pressable, ScrollView, View, Text, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   useAnimatedStyle,
@@ -19,6 +19,8 @@ import {
   Button,
 } from '@/shared/ui';
 import type { RiskEventType, RiskLevel } from '@/shared/types';
+import { useAlerts, useAcknowledgeAlert } from '@/entities/alert/hooks';
+import { useTextToSpeech } from '@/shared/hooks/useTextToSpeech';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -26,92 +28,21 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 type FilterTab = 'all' | 'unread' | 'important';
 
-interface MockNotification {
+interface AlertWithRelations {
   id: string;
-  elderName: string;
-  type: RiskEventType;
-  summary: string;
-  riskLevel: RiskLevel;
-  timeAgo: string;
-  unread: boolean;
+  status: string;
+  created_at: string;
+  risk_events: {
+    type: RiskEventType;
+    content: string;
+    risk_level: RiskLevel;
+  } | null;
+  elder: {
+    name: string;
+  } | null;
 }
 
-// ---------- Mock data ----------
-
-const MOCK_NOTIFICATIONS: MockNotification[] = [
-  {
-    id: '1',
-    elderName: 'Ba Nguyen Thi Lan',
-    type: 'sms_scam',
-    summary: 'Phat hien SMS lua dao tu so 0912xxx',
-    riskLevel: 'high',
-    timeAgo: '5 phut truoc',
-    unread: true,
-  },
-  {
-    id: '2',
-    elderName: 'Ong Tran Van Duc',
-    type: 'phishing_url',
-    summary: 'Lien ket nguy hiem trong tin nhan Zalo',
-    riskLevel: 'critical',
-    timeAgo: '15 phut truoc',
-    unread: true,
-  },
-  {
-    id: '3',
-    elderName: 'Ba Nguyen Thi Lan',
-    type: 'suspicious_content',
-    summary: 'Noi dung dang ngo tu so 0987xxx',
-    riskLevel: 'medium',
-    timeAgo: '1 gio truoc',
-    unread: false,
-  },
-  {
-    id: '4',
-    elderName: 'Ong Tran Van Duc',
-    type: 'sms_scam',
-    summary: 'SMS an toan tu ngan hang BIDV',
-    riskLevel: 'safe',
-    timeAgo: '2 gio truoc',
-    unread: false,
-  },
-  {
-    id: '5',
-    elderName: 'Ba Nguyen Thi Lan',
-    type: 'phishing_url',
-    summary: 'URL gia mao trang dang nhap ngan hang',
-    riskLevel: 'high',
-    timeAgo: '3 gio truoc',
-    unread: true,
-  },
-  {
-    id: '6',
-    elderName: 'Ong Tran Van Duc',
-    type: 'suspicious_content',
-    summary: 'Tin nhan yeu cau chuyen tien gap',
-    riskLevel: 'medium',
-    timeAgo: '5 gio truoc',
-    unread: false,
-  },
-  {
-    id: '7',
-    elderName: 'Ba Nguyen Thi Lan',
-    type: 'sms_scam',
-    summary: 'SMS trung thuong gia mao Viettel',
-    riskLevel: 'high',
-    timeAgo: '1 ngay truoc',
-    unread: false,
-  },
-  {
-    id: '8',
-    elderName: 'Ong Tran Van Duc',
-    type: 'phishing_url',
-    summary: 'Lien ket gia mao cap nhat ung dung',
-    riskLevel: 'low',
-    timeAgo: '2 ngay truoc',
-    unread: false,
-  },
-];
+// ---------- Constants ----------
 
 const FILTER_TABS: { key: FilterTab; label: string }[] = [
   { key: 'all', label: 'Tat ca' },
@@ -127,6 +58,19 @@ const typeIconConfig: Record<
   phishing_url: { name: 'globe', color: '#845500', bg: 'bg-tertiary-container' },
   suspicious_content: { name: 'alert-circle', color: '#845500', bg: 'bg-tertiary-container' },
 };
+
+// ---------- Helpers ----------
+
+function formatTimeAgo(dateStr: string): string {
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return 'Vua xong';
+  if (minutes < 60) return `${minutes} phut truoc`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} gio truoc`;
+  const days = Math.floor(hours / 24);
+  return `${days} ngay truoc`;
+}
 
 // ---------- Toggle component ----------
 
@@ -177,11 +121,19 @@ function ToggleRow({ label, value, onToggle }: ToggleRowProps) {
 
 // ---------- Notification card ----------
 
+interface NotificationCardProps {
+  alert: AlertWithRelations;
+  onAcknowledge: (id: string) => void;
+  onSpeak: (text: string) => void;
+  isSpeaking: boolean;
+}
+
 const NotificationCard = React.memo(function NotificationCard({
-  notification,
-}: {
-  notification: MockNotification;
-}) {
+  alert,
+  onAcknowledge,
+  onSpeak,
+  isSpeaking,
+}: NotificationCardProps) {
   const scale = useSharedValue(1);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -196,37 +148,65 @@ const NotificationCard = React.memo(function NotificationCard({
     scale.set(withTiming(1, { duration: 150 }));
   };
 
-  const iconConfig = typeIconConfig[notification.type];
+  const riskEvent = alert.risk_events;
+  const type = riskEvent?.type ?? 'sms_scam';
+  const riskLevel = (riskEvent?.risk_level ?? 'low') as RiskLevel;
+  const elderName = alert.elder?.name ?? 'Nguoi than';
+  const summary = riskEvent?.content
+    ? riskEvent.content.slice(0, 60) + (riskEvent.content.length > 60 ? '...' : '')
+    : 'Khong co noi dung';
+  const isUnread = alert.status !== 'acknowledged';
+  const iconConfig = typeIconConfig[type];
 
   return (
     <AnimatedPressable
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
+      onLongPress={() => {
+        if (isUnread) onAcknowledge(alert.id);
+      }}
       style={animatedStyle}
       className="mb-3"
     >
-      <Card variant={notification.unread ? 'filled' : 'elevated'} className="flex-row items-start p-4">
-        {/* Left icon */}
-        <View
-          className={`mr-3 h-12 w-12 items-center justify-center rounded-full ${iconConfig.bg}`}
+      <Card variant={isUnread ? 'filled' : 'elevated'} className="p-4">
+        <View className="flex-row items-start">
+          <View
+            className={`mr-3 h-12 w-12 items-center justify-center rounded-full ${iconConfig.bg}`}
+          >
+            <Ionicons name={iconConfig.name} size={22} color={iconConfig.color} />
+          </View>
+          <View className="flex-1 mr-3">
+            <BodyText className="font-lexend-semibold">{elderName}</BodyText>
+            <LabelText className="mt-0.5">{summary}</LabelText>
+            <LabelText className="mt-0.5 text-outline">{formatTimeAgo(alert.created_at)}</LabelText>
+          </View>
+          <View className="items-end">
+            <Badge level={riskLevel} />
+            {isUnread ? (
+              <View className="mt-2 h-3 w-3 rounded-full bg-primary" />
+            ) : null}
+          </View>
+        </View>
+        {/* Speak button */}
+        <Pressable
+          onPress={() => {
+            const typeLabel = type === 'sms_scam' ? 'tin nhắn lừa đảo' : type === 'phishing_url' ? 'liên kết nguy hiểm' : 'nội dung đáng ngờ';
+            const levelLabel = riskLevel === 'critical' ? 'rất nguy hiểm' : riskLevel === 'high' ? 'nguy hiểm' : riskLevel === 'medium' ? 'đáng ngờ' : 'an toàn';
+            const fullContent = riskEvent?.content ?? summary;
+            const speechText = `Cảnh báo từ ${elderName}. Phát hiện ${typeLabel}, mức độ ${levelLabel}. Nội dung: ${fullContent}`;
+            onSpeak(speechText);
+          }}
+          className="mt-3 min-h-[40px] flex-row items-center justify-center rounded-xl bg-surface-container"
         >
-          <Ionicons name={iconConfig.name} size={22} color={iconConfig.color} />
-        </View>
-
-        {/* Center content */}
-        <View className="flex-1 mr-3">
-          <BodyText className="font-lexend-semibold">{notification.elderName}</BodyText>
-          <LabelText className="mt-0.5">{notification.summary}</LabelText>
-          <LabelText className="mt-0.5 text-outline">{notification.timeAgo}</LabelText>
-        </View>
-
-        {/* Right badge + unread dot */}
-        <View className="items-end">
-          <Badge level={notification.riskLevel} />
-          {notification.unread ? (
-            <View className="mt-2 h-3 w-3 rounded-full bg-primary" />
-          ) : null}
-        </View>
+          <Ionicons
+            name={isSpeaking ? 'stop-circle' : 'volume-high'}
+            size={18}
+            color="#0056D2"
+          />
+          <Text className="ml-2 font-lexend-medium text-label-md text-primary">
+            {isSpeaking ? 'Dừng đọc' : 'Đọc cảnh báo'}
+          </Text>
+        </Pressable>
       </Card>
     </AnimatedPressable>
   );
@@ -236,7 +216,9 @@ const NotificationCard = React.memo(function NotificationCard({
 
 export function NotificationsScreen() {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
-  const [notifications, setNotifications] = useState(MOCK_NOTIFICATIONS);
+  const { data: alerts, isLoading, refetch } = useAlerts();
+  const acknowledgeMutation = useAcknowledgeAlert();
+  const { toggle: toggleSpeech, isSpeaking } = useTextToSpeech();
   const [toggles, setToggles] = useState({
     sms: true,
     url: true,
@@ -244,18 +226,37 @@ export function NotificationsScreen() {
     weekly: true,
   });
 
-  const unreadCount = notifications.filter((n) => n.unread).length;
+  const alertList = (alerts ?? []) as AlertWithRelations[];
 
-  const filteredNotifications = notifications.filter((n) => {
-    if (activeFilter === 'unread') return n.unread;
-    if (activeFilter === 'important')
-      return n.riskLevel === 'high' || n.riskLevel === 'critical';
-    return true;
-  });
+  const unreadCount = useMemo(
+    () => alertList.filter((a) => a.status !== 'acknowledged').length,
+    [alertList],
+  );
+
+  const filteredAlerts = useMemo(() => {
+    return alertList.filter((a) => {
+      if (activeFilter === 'unread') return a.status !== 'acknowledged';
+      if (activeFilter === 'important') {
+        const level = a.risk_events?.risk_level;
+        return level === 'high' || level === 'critical';
+      }
+      return true;
+    });
+  }, [alertList, activeFilter]);
+
+  const handleAcknowledge = useCallback(
+    (alertId: string) => {
+      acknowledgeMutation.mutate(alertId);
+    },
+    [acknowledgeMutation],
+  );
 
   const handleMarkAllRead = useCallback(() => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
-  }, []);
+    const unread = alertList.filter((a) => a.status !== 'acknowledged');
+    for (const a of unread) {
+      acknowledgeMutation.mutate(a.id);
+    }
+  }, [alertList, acknowledgeMutation]);
 
   const handleToggle = useCallback((key: keyof typeof toggles) => {
     setToggles((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -271,7 +272,7 @@ export function NotificationsScreen() {
         {/* Header */}
         <Animated.View entering={FadeIn.duration(300)} className="flex-row items-center justify-between px-5 pb-4 pt-4">
           <View className="flex-row items-center">
-            <TitleText className="text-headline-sm">Thong bao</TitleText>
+            <TitleText className="text-headline-sm">Thông báo</TitleText>
             <View className="ml-3">
               <Ionicons name="notifications" size={24} color="#0056D2" />
             </View>
@@ -283,6 +284,29 @@ export function NotificationsScreen() {
               </View>
             ) : null}
           </View>
+          {/* Read aloud button */}
+          <Pressable
+            onPress={() => {
+              if (isSpeaking) {
+                toggleSpeech('');
+                return;
+              }
+              const unread = alertList.filter((a) => a.status !== 'acknowledged');
+              if (unread.length === 0) {
+                toggleSpeech('Không có cảnh báo mới');
+                return;
+              }
+              const texts = unread.slice(0, 5).map((a) => {
+                const name = a.elder?.name ?? 'Người thân';
+                const content = a.risk_events?.content ?? '';
+                return `Cảnh báo từ ${name}: ${content.slice(0, 80)}`;
+              });
+              toggleSpeech(`Bạn có ${unread.length} cảnh báo chưa đọc. ${texts.join('. ')}`);
+            }}
+            className="h-10 w-10 items-center justify-center rounded-full bg-primary-container"
+          >
+            <Ionicons name={isSpeaking ? 'stop' : 'volume-high'} size={18} color="#0056D2" />
+          </Pressable>
         </Animated.View>
 
         {/* Filter tabs */}
@@ -311,17 +335,22 @@ export function NotificationsScreen() {
 
         {/* Notification list */}
         <View className="px-5">
-          {filteredNotifications.map((notification, index) => (
-            <Animated.View key={notification.id} entering={FadeInDown.delay(index * 50).duration(300)}>
-              <NotificationCard notification={notification} />
+          {filteredAlerts.map((alert, index) => (
+            <Animated.View key={alert.id} entering={FadeInDown.delay(index * 50).duration(300)}>
+              <NotificationCard
+                alert={alert}
+                onAcknowledge={handleAcknowledge}
+                onSpeak={toggleSpeech}
+                isSpeaking={isSpeaking}
+              />
             </Animated.View>
           ))}
 
-          {filteredNotifications.length === 0 ? (
+          {filteredAlerts.length === 0 ? (
             <View className="items-center py-12">
               <Ionicons name="checkmark-circle-outline" size={48} color="#1B6D24" />
               <BodyText className="mt-4 text-on-surface-variant">
-                Khong co thong bao nao
+                {isLoading ? 'Dang tai...' : 'Khong co thong bao nao'}
               </BodyText>
             </View>
           ) : null}

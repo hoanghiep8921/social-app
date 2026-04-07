@@ -12,3 +12,4 @@ export {
   BodyText,
   LabelText,
 } from './Typography';
+export { KeyboardDoneBar } from './KeyboardDoneBar';

@@ -2,6 +2,7 @@
   "expo": {
     "name": "Guardian",
     "slug": "guardian-elderly",
+    "scheme": "guardian",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -47,7 +48,8 @@
         {
           "faceIDPermission": "Cho phep Guardian su dung Face ID de xac thuc."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ]
   }
 }

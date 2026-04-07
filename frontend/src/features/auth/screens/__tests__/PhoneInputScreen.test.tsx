@@ -1,10 +1,9 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { render, screen } from '@testing-library/react-native';
 import { PhoneInputScreen } from '../PhoneInputScreen';
 
 const mockNavigate = jest.fn();
 const mockGoBack = jest.fn();
-const mockSignInWithOtp = jest.fn().mockResolvedValue({ error: null });
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -13,8 +12,10 @@ jest.mock('@react-navigation/native', () => ({
 
 jest.mock('@/core/providers/AuthProvider', () => ({
   useAuth: () => ({
-    signInWithOtp: mockSignInWithOtp,
+    signInWithOtp: jest.fn().mockResolvedValue({ error: null }),
     verifyOtp: jest.fn().mockResolvedValue({ error: null }),
+    signInWithPassword: jest.fn().mockResolvedValue({ error: null }),
+    signUp: jest.fn().mockResolvedValue({ error: null }),
     setProfile: jest.fn(),
     user: null,
     session: null,
@@ -24,7 +25,7 @@ jest.mock('@/core/providers/AuthProvider', () => ({
   }),
 }));
 
-describe('PhoneInputScreen', () => {
+describe('PhoneInputScreen (Email Auth)', () => {
   const defaultProps = {
     navigation: { navigate: mockNavigate, goBack: mockGoBack } as any,
     route: { key: 'PhoneInput', name: 'PhoneInput' as const, params: undefined },
@@ -34,59 +35,23 @@ describe('PhoneInputScreen', () => {
     jest.clearAllMocks();
   });
 
-  it('renders headline text', () => {
+  it('renders login title', () => {
     render(<PhoneInputScreen {...defaultProps} />);
-    // JSX text: "Nh\u1eadp s\u1ed1 \u0111i\u1ec7n tho\u1ea1i"
-    expect(screen.getByText(/Nh.*p s.*i.*n tho.*i/)).toBeTruthy();
+    expect(screen.getByText('Đăng nhập')).toBeTruthy();
   });
 
-  it('renders description text', () => {
+  it('renders email input', () => {
     render(<PhoneInputScreen {...defaultProps} />);
-    // JSX text with unicode escapes
-    expect(screen.getByText(/Ch.*ng t.*i s.*g.*i m.*x.*c minh/)).toBeTruthy();
+    expect(screen.getByText('Email')).toBeTruthy();
   });
 
-  it('renders country code "+84"', () => {
+  it('renders password input', () => {
     render(<PhoneInputScreen {...defaultProps} />);
-    expect(screen.getByText('+84')).toBeTruthy();
+    expect(screen.getByText('Mật khẩu')).toBeTruthy();
   });
 
-  it('renders phone input with placeholder', () => {
+  it('renders toggle to sign up', () => {
     render(<PhoneInputScreen {...defaultProps} />);
-    expect(screen.getByPlaceholderText('912 345 678')).toBeTruthy();
-  });
-
-  it('renders continue button', () => {
-    render(<PhoneInputScreen {...defaultProps} />);
-    // Button title: "Ti\u1ebfp t\u1ee5c" (JSX attribute)
-    expect(screen.getByText(/Ti.*p t.*c/)).toBeTruthy();
-  });
-
-  it('does not call signInWithOtp when phone is empty', () => {
-    render(<PhoneInputScreen {...defaultProps} />);
-    const button = screen.getByText(/Ti.*p t.*c/);
-    fireEvent.press(button);
-    expect(mockSignInWithOtp).not.toHaveBeenCalled();
-  });
-
-  it('does not call signInWithOtp when phone is invalid', () => {
-    render(<PhoneInputScreen {...defaultProps} />);
-    const input = screen.getByPlaceholderText('912 345 678');
-    fireEvent.changeText(input, '123');
-    const button = screen.getByText(/Ti.*p t.*c/);
-    fireEvent.press(button);
-    expect(mockSignInWithOtp).not.toHaveBeenCalled();
-  });
-
-  it('renders example text', () => {
-    render(<PhoneInputScreen {...defaultProps} />);
-    // JSX text: "V\u00ed d\u1ee5: 0912 345 678"
-    expect(screen.getByText(/V.*d.*: 0912 345 678/)).toBeTruthy();
-  });
-
-  it('renders phone label', () => {
-    render(<PhoneInputScreen {...defaultProps} />);
-    // JSX text: "S\u1ed1 \u0111i\u1ec7n tho\u1ea1i"
-    expect(screen.getByText(/S.*i.*n tho.*i/)).toBeTruthy();
+    expect(screen.getByText(/Chưa có tài khoản/)).toBeTruthy();
   });
 });

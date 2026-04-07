@@ -19,6 +19,13 @@ import {
   Button,
   Avatar,
 } from '@/shared/ui';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useAuth } from '@/core/providers/AuthProvider';
+import { useBiometricAuth } from '@/shared/hooks/useBiometricAuth';
+import { useTranslation } from 'react-i18next';
+import { changeLanguage } from '@/shared/i18n';
+import type { AppStackParamList } from '@/core/navigation/types';
 
 // ---------- Types ----------
 
@@ -35,7 +42,7 @@ interface SettingRowProps {
   onPress?: () => void;
 }
 
-// ---------- Toggle component (same pattern as NotificationsScreen) ----------
+// ---------- Toggle component ----------
 
 function ToggleRow({ label, value, onToggle }: ToggleRowProps) {
   const translateX = useSharedValue(value ? 20 : 0);
@@ -121,7 +128,7 @@ function FontSizeControl() {
 
   return (
     <View className="min-h-[48px] flex-row items-center justify-between py-3">
-      <BodyText className="flex-1">Co chu</BodyText>
+      <BodyText className="flex-1">Cỡ chữ</BodyText>
       <View className="flex-row items-center">
         <Pressable
           onPress={() => setFontSize((prev) => Math.max(14, prev - 2))}
@@ -141,27 +148,15 @@ function FontSizeControl() {
   );
 }
 
-// ---------- Mock data ----------
-
-const MOCK_PROFILE = {
-  name: 'Nguyen Thi Lan',
-  phone: '0912 345 678',
-  role: 'elder' as const,
-  avatarUri: undefined as string | undefined,
-};
-
-const MOCK_PAIRED = {
-  name: 'Nguyen Van An',
-  phone: '0987 654 321',
-  role: 'caregiver' as const,
-  avatarUri: undefined as string | undefined,
-};
-
 // ---------- Main screen ----------
 
 export function SettingsScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const { t, i18n } = useTranslation();
+  const { user, profile, signOut } = useAuth();
+  const { isAvailable: biometricAvailable, isEnabled: biometricEnabled, biometricType, setEnabled: setBiometricEnabled } = useBiometricAuth();
+
   const [securityToggles, setSecurityToggles] = useState({
-    biometric: false,
     pushNotifications: true,
     highContrast: false,
   });
@@ -191,25 +186,15 @@ export function SettingsScreen() {
 
   const handleLogout = useCallback(() => {
     Alert.alert(
-      'Dang xuat',
-      'Ban co chac chan muon dang xuat khoi ung dung?',
+      'Đăng xuất',
+      'Bạn có chắc chắn muốn đăng xuất khỏi ứng dụng?',
       [
-        { text: 'Huy', style: 'cancel' },
-        { text: 'Dang xuat', style: 'destructive', onPress: () => {} },
+        { text: 'Huỷ', style: 'cancel' },
+        { text: 'Đăng xuất', style: 'destructive', onPress: () => signOut() },
       ]
     );
-  }, []);
+  }, [signOut]);
 
-  const handleDisconnect = useCallback(() => {
-    Alert.alert(
-      'Huy ket noi',
-      'Ban co chac chan muon huy ket noi voi nguoi than?',
-      [
-        { text: 'Huy', style: 'cancel' },
-        { text: 'Xac nhan', style: 'destructive', onPress: () => {} },
-      ]
-    );
-  }, []);
 
   return (
     <SafeScreen>
@@ -220,102 +205,57 @@ export function SettingsScreen() {
       >
         {/* Header */}
         <Animated.View entering={FadeIn.duration(300)} className="px-5 pb-2 pt-4">
-          <HeadlineText>Cai dat</HeadlineText>
+          <HeadlineText>{t('settings.title')}</HeadlineText>
         </Animated.View>
 
         {/* ---- Profile Section ---- */}
-        <SectionHeader title="Ho so" delay={50} />
+        <SectionHeader title="Hồ sơ" delay={50} />
         <Animated.View entering={FadeInDown.delay(100).duration(300)} className="px-5">
           <Card variant="elevated" className="flex-row items-center px-5 py-5">
-            <Avatar name={MOCK_PROFILE.name} size="lg" />
+            <Avatar name={profile?.name ?? ''} size="lg" uri={profile?.avatar_url} />
             <View className="ml-4 flex-1">
-              <TitleText>{MOCK_PROFILE.name}</TitleText>
+              <TitleText>{profile?.name ?? 'Chưa đặt tên'}</TitleText>
               <BodyText className="mt-0.5 text-on-surface-variant">
-                {MOCK_PROFILE.phone}
+                {user?.email ?? profile?.phone ?? ''}
               </BodyText>
               <View className="mt-2 self-start rounded-full bg-primary-container px-3 py-1">
                 <Text className="font-lexend-medium text-label-sm text-primary-on-container">
-                  {MOCK_PROFILE.role === 'elder' ? 'Nguoi cao tuoi' : 'Nguoi giam ho'}
+                  {profile?.role === 'elder' ? 'Người cao tuổi' : 'Người giám hộ'}
                 </Text>
               </View>
             </View>
           </Card>
           <Button
-            title="Chinh sua ho so"
-            onPress={() => {}}
+            title="Chỉnh sửa hồ sơ"
+            onPress={() => navigation.navigate('EditProfile')}
             variant="outline"
             className="mt-3"
             icon={<Ionicons name="create-outline" size={18} color="#0056D2" />}
           />
         </Animated.View>
 
-        {/* ---- Ket noi Section ---- */}
-        <SectionHeader title="Ket noi" delay={150} />
-        <Animated.View entering={FadeInDown.delay(200).duration(300)} className="px-5">
-          <Card variant="outlined" className="px-5 py-4">
-            <LabelText className="mb-3">
-              {MOCK_PROFILE.role === 'elder'
-                ? 'Nguoi giam ho'
-                : 'Nguoi than duoc bao ve'}
-            </LabelText>
-
-            {MOCK_PAIRED ? (
-              <View className="flex-row items-center">
-                <Avatar name={MOCK_PAIRED.name} size="md" />
-                <View className="ml-3 flex-1">
-                  <BodyText className="font-lexend-semibold">{MOCK_PAIRED.name}</BodyText>
-                  <LabelText className="mt-0.5">{MOCK_PAIRED.phone}</LabelText>
-                </View>
-                <View className="rounded-full bg-secondary-container px-2.5 py-1">
-                  <Text className="font-lexend-medium text-label-sm text-secondary-on-container">
-                    Da ket noi
-                  </Text>
-                </View>
-              </View>
-            ) : (
-              <View className="items-center py-4">
-                <Ionicons name="people-outline" size={32} color="#74777F" />
-                <BodyText className="mt-2 text-on-surface-variant">Chua ket noi</BodyText>
-              </View>
-            )}
-          </Card>
-          <View className="mt-3 gap-3">
-            <Button
-              title="Ket noi nguoi than"
-              onPress={() => Alert.alert('Ket noi', 'Chuyen den man hinh ket noi QR')}
-              variant="outline"
-              icon={<Ionicons name="qr-code-outline" size={18} color="#0056D2" />}
-            />
-            {MOCK_PAIRED ? (
-              <Button
-                title="Huy ket noi"
-                onPress={handleDisconnect}
-                variant="outline"
-                className="border-error"
-                icon={<Ionicons name="close-circle-outline" size={18} color="#BA1A1A" />}
-              />
-            ) : null}
-          </View>
-        </Animated.View>
-
         {/* ---- Bao mat Section ---- */}
-        <SectionHeader title="Bao mat" delay={250} />
+        <SectionHeader title="Bảo mật" delay={150} />
         <Animated.View entering={FadeInDown.delay(300).duration(300)} className="px-5">
           <Card variant="outlined" className="px-5 py-2">
+            {biometricAvailable ? (
+              <>
+                <ToggleRow
+                  label={`Đăng nhập bằng ${biometricType}`}
+                  value={biometricEnabled}
+                  onToggle={() => setBiometricEnabled(!biometricEnabled)}
+                />
+                <Divider />
+              </>
+            ) : null}
             <ToggleRow
-              label="Dang nhap sinh trac hoc"
-              value={securityToggles.biometric}
-              onToggle={() => handleSecurityToggle('biometric')}
-            />
-            <Divider />
-            <ToggleRow
-              label="Thong bao day"
+              label="Thông báo đẩy"
               value={securityToggles.pushNotifications}
               onToggle={() => handleSecurityToggle('pushNotifications')}
             />
             <Divider />
             <ToggleRow
-              label="Che do tuong phan cao"
+              label="Chế độ tương phản cao"
               value={securityToggles.highContrast}
               onToggle={() => handleSecurityToggle('highContrast')}
             />
@@ -323,23 +263,23 @@ export function SettingsScreen() {
         </Animated.View>
 
         {/* ---- Giam sat Section ---- */}
-        <SectionHeader title="Giam sat" delay={350} />
+        <SectionHeader title="Giám sát" delay={350} />
         <Animated.View entering={FadeInDown.delay(400).duration(300)} className="px-5">
           <Card variant="outlined" className="px-5 py-2">
             <ToggleRow
-              label="Giam sat SMS"
+              label="Giám sát SMS"
               value={monitorToggles.sms}
               onToggle={() => handleMonitorToggle('sms')}
             />
             <Divider />
             <ToggleRow
-              label="Kiem tra lien ket"
+              label="Kiểm tra liên kết"
               value={monitorToggles.url}
               onToggle={() => handleMonitorToggle('url')}
             />
             <Divider />
             <ToggleRow
-              label="Phat hien noi dung dang ngo"
+              label="Phát hiện nội dung đáng ngờ"
               value={monitorToggles.suspiciousContent}
               onToggle={() => handleMonitorToggle('suspiciousContent')}
             />
@@ -347,44 +287,77 @@ export function SettingsScreen() {
         </Animated.View>
 
         {/* ---- Tro nang Section ---- */}
-        <SectionHeader title="Tro nang" delay={450} />
+        <SectionHeader title="Trợ năng" delay={450} />
         <Animated.View entering={FadeInDown.delay(500).duration(300)} className="px-5">
           <Card variant="outlined" className="px-5 py-2">
             <FontSizeControl />
             <Divider />
             <ToggleRow
-              label="Doc canh bao bang giong noi"
+              label="Đọc cảnh báo bằng giọng nói"
               value={accessibilityToggles.tts}
               onToggle={() => handleAccessibilityToggle('tts')}
             />
             <Divider />
             <ToggleRow
-              label="Rung khi canh bao"
+              label="Rung khi cảnh báo"
               value={accessibilityToggles.vibration}
               onToggle={() => handleAccessibilityToggle('vibration')}
             />
           </Card>
         </Animated.View>
 
+        {/* ---- Ngon ngu Section ---- */}
+        <SectionHeader title={i18n.language === 'vi' ? 'Ngôn ngữ' : 'Language'} delay={500} />
+        <Animated.View entering={FadeInDown.delay(550).duration(300)} className="px-5">
+          <Card variant="outlined" className="flex-row p-1.5">
+            <Pressable
+              onPress={() => changeLanguage('vi')}
+              className={`min-h-[44px] flex-1 flex-row items-center justify-center rounded-xl ${
+                i18n.language === 'vi' ? 'bg-primary' : ''
+              }`}
+            >
+              <Text className="text-[16px]">🇻🇳</Text>
+              <Text className={`ml-2 font-lexend-medium text-label-lg ${
+                i18n.language === 'vi' ? 'text-white' : 'text-on-surface-variant'
+              }`}>
+                Tiếng Việt
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => changeLanguage('en')}
+              className={`min-h-[44px] flex-1 flex-row items-center justify-center rounded-xl ${
+                i18n.language === 'en' ? 'bg-primary' : ''
+              }`}
+            >
+              <Text className="text-[16px]">🇺🇸</Text>
+              <Text className={`ml-2 font-lexend-medium text-label-lg ${
+                i18n.language === 'en' ? 'text-white' : 'text-on-surface-variant'
+              }`}>
+                English
+              </Text>
+            </Pressable>
+          </Card>
+        </Animated.View>
+
         {/* ---- Ve ung dung Section ---- */}
-        <SectionHeader title="Ve ung dung" delay={550} />
+        <SectionHeader title={t('settings.about')} delay={600} />
         <Animated.View entering={FadeInDown.delay(600).duration(300)} className="px-5">
           <Card variant="outlined" className="px-5 py-2">
             <SettingRow
               icon="information-circle-outline"
-              label="Phien ban"
+              label="Phiên bản"
               value="1.0.0"
             />
             <Divider />
             <SettingRow
               icon="shield-checkmark-outline"
-              label="Chinh sach bao mat"
+              label="Chính sách bảo mật"
               onPress={() => {}}
             />
             <Divider />
             <SettingRow
               icon="document-text-outline"
-              label="Dieu khoan su dung"
+              label="Điều khoản sử dụng"
               onPress={() => {}}
             />
           </Card>
@@ -393,7 +366,7 @@ export function SettingsScreen() {
         {/* ---- Logout ---- */}
         <Animated.View entering={FadeInDown.delay(650).duration(300)} className="px-5 pb-12 pt-8">
           <Button
-            title="Dang xuat"
+            title="Đăng xuất"
             onPress={handleLogout}
             variant="danger"
             icon={<Ionicons name="log-out-outline" size={20} color="#FFFFFF" />}

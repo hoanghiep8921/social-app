@@ -1,12 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, Pressable } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, Text, ScrollView, RefreshControl, Pressable, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  withSpring,
   FadeIn,
+  FadeInDown,
 } from 'react-native-reanimated';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   SafeScreen,
   HeadlineText,
@@ -15,337 +20,485 @@ import {
   LabelText,
   Card,
   Avatar,
-  LoadingSkeleton,
+  Button,
+  KeyboardDoneBar,
 } from '@/shared/ui';
+import type { AppStackParamList } from '@/core/navigation/types';
+import { useAuth } from '@/core/providers/AuthProvider';
+import { usePosts, useToggleLike, useMyLikes, useCreateComment, useComments } from '@/entities/post/hooks';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-interface GroupTag {
-  id: string;
-  label: string;
-}
-
 interface PostAuthor {
-  name: string;
-  avatarUrl: string | null;
-  role: 'elder' | 'caregiver';
-}
-
-interface Post {
   id: string;
-  author: PostAuthor;
+  name: string;
+  avatar_url: string | null;
+  role: string;
+}
+
+interface PostWithAuthor {
+  id: string;
   content: string;
-  time: string;
-  likes: number;
-  comments: number;
-  isTip: boolean;
+  image_url: string | null;
+  group_tag: string | null;
+  risk_level: string | null;
+  visibility: string;
+  likes_count: number;
+  comments_count: number;
+  created_at: string;
+  author: PostAuthor | null;
+  post_likes?: { reaction: string }[];
+}
+
+interface CommentWithAuthor {
+  id: string;
+  content: string;
+  created_at: string;
+  author: PostAuthor | null;
 }
 
 // ---------------------------------------------------------------------------
-// Mock data
+// Reactions (Facebook-style)
 // ---------------------------------------------------------------------------
 
-const GROUPS: GroupTag[] = [
-  { id: '1', label: 'Chống lừa đảo' },
-  { id: '2', label: 'An toàn mạng' },
-  { id: '3', label: 'Kinh nghiệm' },
-  { id: '4', label: 'Hỏi đáp' },
+const REACTIONS = [
+  { key: 'like', emoji: '👍', label: 'Thích' },
+  { key: 'love', emoji: '❤️', label: 'Yêu thích' },
+  { key: 'haha', emoji: '😆', label: 'Haha' },
+  { key: 'wow', emoji: '😮', label: 'Wow' },
+  { key: 'sad', emoji: '😢', label: 'Buồn' },
+  { key: 'angry', emoji: '😡', label: 'Phẫn nộ' },
+] as const;
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const GROUPS = [
+  { id: 'chong-lua-dao', label: 'Chống lừa đảo' },
+  { id: 'an-toan-mang', label: 'An toàn mạng' },
+  { id: 'kinh-nghiem', label: 'Kinh nghiệm' },
+  { id: 'hoi-dap', label: 'Hỏi đáp' },
 ];
 
-const MOCK_POSTS: Post[] = [
-  {
-    id: 'p1',
-    author: { name: 'Trần Văn Bình', avatarUrl: null, role: 'caregiver' },
-    content:
-      'Cảnh báo: Có cuộc gọi giả danh ngân hàng Vietcombank yêu cầu cung cấp mã OTP. Tuyệt đối không cung cấp mã OTP cho bất kỳ ai!',
-    time: '2 giờ trước',
-    likes: 12,
-    comments: 3,
-    isTip: false,
-  },
-  {
-    id: 'p2',
-    author: { name: 'Nguyễn Thị Mai', avatarUrl: null, role: 'caregiver' },
-    content:
-      'Mẹ tôi vừa nhận tin nhắn trúng thưởng 500 triệu. May mà Guardian đã cảnh báo kịp thời. Cảm ơn ứng dụng!',
-    time: '4 giờ trước',
-    likes: 24,
-    comments: 7,
-    isTip: false,
-  },
-  {
-    id: 'p3',
-    author: { name: 'Lê Hoàng Nam', avatarUrl: null, role: 'caregiver' },
-    content:
-      'Mẹo: Nên cài đặt Guardian cho tất cả người thân lớn tuổi. Ứng dụng rất dễ sử dụng và hoàn toàn miễn phí.',
-    time: '6 giờ trước',
-    likes: 45,
-    comments: 11,
-    isTip: true,
-  },
-  {
-    id: 'p4',
-    author: { name: 'Phạm Thị Hoa', avatarUrl: null, role: 'elder' },
-    content:
-      'Hỏi: Có ai biết cách chặn cuộc gọi spam trên điện thoại Samsung không ạ?',
-    time: '8 giờ trước',
-    likes: 8,
-    comments: 15,
-    isTip: false,
-  },
-  {
-    id: 'p5',
-    author: { name: 'Đỗ Minh Tuấn', avatarUrl: null, role: 'caregiver' },
-    content:
-      'Bố tôi suýt chuyển tiền cho kẻ lừa đảo giả danh công an. Nhờ ứng dụng phát hiện kịp thời. Mọi người cảnh giác nhé!',
-    time: '10 giờ trước',
-    likes: 31,
-    comments: 9,
-    isTip: false,
-  },
-];
-
-// ---------------------------------------------------------------------------
-// Role Badge (community-specific, not the risk Badge)
-// ---------------------------------------------------------------------------
-
-interface RoleBadgeProps {
-  role: 'elder' | 'caregiver';
+function formatTimeAgo(dateStr: string): string {
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return 'Vừa xong';
+  if (minutes < 60) return `${minutes} phút trước`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  const days = Math.floor(hours / 24);
+  return `${days} ngày trước`;
 }
 
-const RoleBadge = React.memo(function RoleBadge({ role }: RoleBadgeProps) {
-  const isCaregiver = role === 'caregiver';
+// ---------------------------------------------------------------------------
+// Reaction Picker (appears on long press)
+// ---------------------------------------------------------------------------
+
+function ReactionPicker({ visible, onSelect }: {
+  visible: boolean;
+  onSelect: (reaction: typeof REACTIONS[number]) => void;
+}) {
+  if (!visible) return null;
+
   return (
-    <View
-      className={`rounded-full px-2.5 py-0.5 ${
-        isCaregiver ? 'bg-primary-container' : 'bg-secondary-container'
-      }`}
+    <Animated.View
+      entering={FadeIn.duration(200)}
+      className="absolute -top-16 left-0 z-50 flex-row items-center rounded-full bg-white px-2 py-1.5 shadow-lg"
+      style={{ elevation: 8 }}
     >
-      <Text
-        className={`font-lexend-medium text-label-sm ${
-          isCaregiver ? 'text-primary-on-container' : 'text-secondary-on-container'
-        }`}
-      >
-        {isCaregiver ? 'Người giám hộ' : 'Người cao tuổi'}
-      </Text>
+      {REACTIONS.map((r, index) => (
+        <Animated.View key={r.key} entering={FadeIn.delay(index * 50).duration(200)}>
+          <Pressable
+            onPress={() => onSelect(r)}
+            className="mx-1 h-11 w-11 items-center justify-center rounded-full"
+          >
+            <Text className="text-[28px]">{r.emoji}</Text>
+          </Pressable>
+        </Animated.View>
+      ))}
+    </Animated.View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Comment Item
+// ---------------------------------------------------------------------------
+
+const CommentItem = React.memo(function CommentItem({ comment }: { comment: CommentWithAuthor }) {
+  const name = comment.author?.name ?? 'Ẩn danh';
+  return (
+    <View className="flex-row py-2.5">
+      <Avatar name={name} size="sm" uri={comment.author?.avatar_url} />
+      <View className="ml-3 flex-1">
+        <View className="rounded-2xl bg-surface-container-low px-4 py-3">
+          <Text className="font-lexend-semibold text-body-sm text-on-surface">{name}</Text>
+          <BodyText className="mt-0.5">{comment.content}</BodyText>
+        </View>
+        <LabelText className="ml-4 mt-1 text-label-sm text-outline">
+          {formatTimeAgo(comment.created_at)}
+        </LabelText>
+      </View>
     </View>
   );
 });
 
 // ---------------------------------------------------------------------------
-// Group Pill
+// Comments Section
 // ---------------------------------------------------------------------------
 
-interface GroupPillProps {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}
+function CommentsSection({ postId }: { postId: string }) {
+  const { data: comments, isLoading } = useComments(postId);
+  const createComment = useCreateComment();
+  const [text, setText] = useState('');
 
-const GroupPill = React.memo(function GroupPill({
-  label,
-  active,
-  onPress,
-}: GroupPillProps) {
+  const commentList = (comments ?? []) as CommentWithAuthor[];
+
+  const handleSend = useCallback(async () => {
+    if (!text.trim()) return;
+    try {
+      await createComment.mutateAsync({ postId, content: text.trim() });
+      setText('');
+    } catch {
+      Alert.alert('Lỗi', 'Không thể gửi bình luận');
+    }
+  }, [text, postId, createComment]);
+
   return (
-    <Pressable
-      onPress={onPress}
-      className={`mr-2 min-h-[44px] items-center justify-center rounded-full px-5 ${
-        active ? 'bg-primary' : 'bg-surface-container'
-      }`}
-    >
-      <Text
-        className={`font-lexend-medium text-label-lg ${
-          active ? 'text-white' : 'text-on-surface-variant'
-        }`}
-      >
-        {label}
-      </Text>
-    </Pressable>
+    <Animated.View entering={FadeInDown.duration(300)} className="mb-4 rounded-2xl bg-surface-container-lowest px-4 pb-3 pt-1">
+      {/* Comment list */}
+      {isLoading ? (
+        <View className="py-6 items-center">
+          <ActivityIndicator size="small" color="#0056D2" />
+          <LabelText className="mt-2">Đang tải bình luận...</LabelText>
+        </View>
+      ) : commentList.length > 0 ? (
+        commentList.map((c) => <CommentItem key={c.id} comment={c} />)
+      ) : (
+        <View className="py-4 items-center">
+          <LabelText>Chưa có bình luận. Hãy là người đầu tiên!</LabelText>
+        </View>
+      )}
+
+      {/* Input */}
+      <KeyboardDoneBar nativeID={`comment-done-${postId}`} />
+      <View className="flex-row items-center rounded-full bg-surface-container px-4 py-1 mt-2">
+        <TextInput
+          className="flex-1 font-lexend-regular text-body-md text-on-surface py-2.5"
+          placeholder="Viết bình luận..."
+          placeholderTextColor="#74777F"
+          value={text}
+          onChangeText={setText}
+          multiline={false}
+          returnKeyType="send"
+          onSubmitEditing={handleSend}
+          editable={!createComment.isPending}
+          inputAccessoryViewID={`comment-done-${postId}`}
+        />
+        {createComment.isPending ? (
+          <ActivityIndicator size="small" color="#0056D2" className="ml-2" />
+        ) : (
+          <Pressable
+            onPress={handleSend}
+            disabled={!text.trim()}
+            className="ml-2 h-9 w-9 items-center justify-center rounded-full bg-primary"
+            style={{ opacity: text.trim() ? 1 : 0.4 }}
+          >
+            <Ionicons name="arrow-up" size={18} color="#FFFFFF" />
+          </Pressable>
+        )}
+      </View>
+    </Animated.View>
   );
-});
-
-// ---------------------------------------------------------------------------
-// Post Action Button
-// ---------------------------------------------------------------------------
-
-interface PostActionProps {
-  icon: keyof typeof Ionicons.glyphMap;
-  count: number;
-  onPress: () => void;
 }
-
-const PostAction = React.memo(function PostAction({
-  icon,
-  count,
-  onPress,
-}: PostActionProps) {
-  return (
-    <Pressable
-      onPress={onPress}
-      className="min-h-[48px] min-w-[48px] flex-row items-center justify-center rounded-xl px-2"
-    >
-      <Ionicons name={icon} size={22} color="#44464F" />
-      {count > 0 ? (
-        <LabelText className="ml-1.5 text-label-md">{String(count)}</LabelText>
-      ) : null}
-    </Pressable>
-  );
-});
 
 // ---------------------------------------------------------------------------
 // Post Card
 // ---------------------------------------------------------------------------
 
 interface PostCardProps {
-  authorName: string;
-  authorAvatarUrl: string | null;
-  authorRole: 'elder' | 'caregiver';
-  content: string;
-  time: string;
-  likes: number;
-  comments: number;
-  isTip: boolean;
+  post: PostWithAuthor;
+  myReaction: string | null;
+  expanded: boolean;
+  onLike: (postId: string, reaction: string) => void;
+  onToggleComments: (postId: string) => void;
+  onAuthorPress: (userId: string) => void;
+  onAnalyze: (post: PostWithAuthor) => void;
 }
 
-const PostCard = React.memo(function PostCard({
-  authorName,
-  authorAvatarUrl,
-  authorRole,
-  content,
-  time,
-  likes,
-  comments,
-  isTip,
-}: PostCardProps) {
-  const scale = useSharedValue(1);
+const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLike, onToggleComments, onAuthorPress, onAnalyze }: PostCardProps) {
+  const authorName = post.author?.name ?? 'Ẩn danh';
+  const authorRole = (post.author?.role ?? 'elder') as 'elder' | 'caregiver';
+  const [showReactions, setShowReactions] = useState(false);
 
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.get() }],
+  const activeReaction = myReaction
+    ? REACTIONS.find((r) => r.key === myReaction) ?? REACTIONS[0]
+    : null;
+
+  const likeScale = useSharedValue(1);
+  const likeAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: likeScale.get() }],
   }));
 
-  const handlePressIn = useCallback(() => {
-    scale.set(withTiming(0.98, { duration: 100 }));
-  }, [scale]);
+  const bounceAnimation = useCallback(() => {
+    likeScale.set(withSpring(1.3, { damping: 8, stiffness: 300 }));
+    setTimeout(() => likeScale.set(withSpring(1, { damping: 10 })), 150);
+  }, [likeScale]);
 
-  const handlePressOut = useCallback(() => {
-    scale.set(withTiming(1, { duration: 150 }));
-  }, [scale]);
+  const handleLikePress = useCallback(() => {
+    bounceAnimation();
+    onLike(post.id, myReaction ? myReaction : 'like'); // toggle same reaction = unlike
+  }, [post.id, onLike, myReaction, bounceAnimation]);
 
-  const handleLike = useCallback(() => {}, []);
-  const handleComment = useCallback(() => {}, []);
-  const handleShare = useCallback(() => {}, []);
+  const handleSelectReaction = useCallback((reaction: typeof REACTIONS[number]) => {
+    bounceAnimation();
+    onLike(post.id, reaction.key);
+    setShowReactions(false);
+  }, [post.id, onLike, bounceAnimation]);
 
   return (
-    <Animated.View style={animStyle}>
-      <Pressable onPressIn={handlePressIn} onPressOut={handlePressOut}>
-        <Card
-          variant={isTip ? 'filled' : 'elevated'}
-          className={`mb-4 ${isTip ? 'border border-secondary-container' : ''}`}
-        >
-          {/* Header */}
-          <View className="mb-3 flex-row items-center">
-            <Avatar name={authorName} uri={authorAvatarUrl} size="sm" />
-            <View className="ml-3 flex-1">
-              <View className="flex-row items-center">
-                <BodyText className="font-lexend-semibold">{authorName}</BodyText>
-                <View className="ml-2">
-                  <RoleBadge role={authorRole} />
-                </View>
-              </View>
-              <LabelText className="text-body-sm">{time}</LabelText>
-            </View>
-          </View>
-
-          {/* Tip indicator */}
-          {isTip ? (
-            <View className="mb-2 flex-row items-center">
-              <Ionicons name="bulb" size={18} color="#1B6D24" />
-              <Text className="ml-1.5 font-lexend-semibold text-label-md text-secondary">
-                {'Mẹo hữu ích'}
+    <Card variant="elevated" className="mb-4">
+      {/* Header */}
+      <Pressable onPress={() => post.author?.id && onAuthorPress(post.author.id)} className="mb-3 flex-row items-center">
+        <Avatar name={authorName} size="sm" uri={post.author?.avatar_url} />
+        <View className="ml-3 flex-1">
+          <View className="flex-row items-center flex-wrap">
+            <Text className="font-lexend-semibold text-body-md text-on-surface">{authorName}</Text>
+            <View className={`ml-2 rounded-full px-2 py-0.5 ${
+              authorRole === 'caregiver' ? 'bg-primary-container' : 'bg-secondary-container'
+            }`}>
+              <Text className={`font-lexend-medium text-label-sm ${
+                authorRole === 'caregiver' ? 'text-primary-on-container' : 'text-secondary-on-container'
+              }`}>
+                {authorRole === 'caregiver' ? 'Giám hộ' : 'Cao tuổi'}
               </Text>
             </View>
-          ) : null}
-
-          {/* Content */}
-          <BodyText className="mb-4 leading-6">{content}</BodyText>
-
-          {/* Actions */}
-          <View className="flex-row items-center border-t border-outline-variant pt-2">
-            <PostAction icon="heart-outline" count={likes} onPress={handleLike} />
-            <PostAction
-              icon="chatbubble-outline"
-              count={comments}
-              onPress={handleComment}
-            />
-            <PostAction icon="share-outline" count={0} onPress={handleShare} />
           </View>
-        </Card>
+          <View className="flex-row items-center">
+            <Text className="font-lexend-regular text-label-sm text-outline">{formatTimeAgo(post.created_at)}</Text>
+            <Text className="mx-1 text-outline">·</Text>
+            <Ionicons
+              name={post.visibility === 'public' ? 'globe-outline' : post.visibility === 'friends' ? 'people-outline' : 'lock-closed-outline'}
+              size={12}
+              color="#74777F"
+            />
+            <Text className="ml-1 font-lexend-regular text-label-sm text-outline">
+              {post.visibility === 'public' ? 'Công khai' : post.visibility === 'friends' ? 'Bạn bè' : 'Riêng tư'}
+            </Text>
+          </View>
+        </View>
       </Pressable>
-    </Animated.View>
+
+      {/* Risk badge */}
+      {post.risk_level && post.risk_level !== 'safe' && post.risk_level !== 'low' ? (
+        <View className={`mb-2 flex-row items-center rounded-lg px-3 py-2 ${
+          post.risk_level === 'critical' ? 'bg-error-container' :
+          post.risk_level === 'high' ? 'bg-error-container' :
+          'bg-tertiary-container'
+        }`}>
+          <Ionicons
+            name="warning"
+            size={16}
+            color={post.risk_level === 'critical' || post.risk_level === 'high' ? '#BA1A1A' : '#845500'}
+          />
+          <Text className={`ml-2 font-lexend-medium text-label-sm ${
+            post.risk_level === 'critical' || post.risk_level === 'high' ? 'text-error' : 'text-tertiary'
+          }`}>
+            {post.risk_level === 'critical' ? '⚠️ AI: Nội dung rất nguy hiểm' :
+             post.risk_level === 'high' ? '⚠️ AI: Nội dung nguy hiểm' :
+             '⚠️ AI: Nội dung đáng ngờ'}
+          </Text>
+        </View>
+      ) : post.risk_level === 'safe' || post.risk_level === 'low' ? (
+        <View className="mb-2 flex-row items-center rounded-lg bg-secondary-container px-3 py-1.5">
+          <Ionicons name="checkmark-circle" size={14} color="#1B6D24" />
+          <Text className="ml-1.5 font-lexend-medium text-label-sm text-secondary">
+            AI: An toàn
+          </Text>
+        </View>
+      ) : null}
+
+      {/* Content */}
+      <BodyText className="leading-6">{post.content}</BodyText>
+
+      {/* Post image */}
+      {post.image_url ? (
+        <View className="mt-3 overflow-hidden rounded-2xl">
+          <Image
+            source={{ uri: post.image_url }}
+            style={{ width: '100%', height: 220 }}
+            contentFit="cover"
+            transition={200}
+            placeholder={{ blurhash: 'L6PZfSi_.AyE_3t7t7R**0o#DgR4' }}
+          />
+        </View>
+      ) : null}
+
+      {/* Reaction + Comment counts */}
+      {(post.likes_count > 0 || post.comments_count > 0) ? (
+        <View className="mt-3 flex-row items-center justify-between pb-1">
+          {/* Reactions (left) */}
+          {post.likes_count > 0 ? (
+            <View className="flex-row flex-wrap items-center gap-1.5 flex-1">
+              {(() => {
+                const counts: Record<string, number> = {};
+                for (const l of post.post_likes ?? []) {
+                  counts[l.reaction] = (counts[l.reaction] ?? 0) + 1;
+                }
+                return Object.entries(counts).map(([key, count]) => {
+                  const r = REACTIONS.find((r) => r.key === key);
+                  return (
+                    <View key={key} className="flex-row items-center rounded-full bg-surface-container px-2 py-0.5">
+                      <Text className="text-[13px]">{r?.emoji ?? '👍'}</Text>
+                      <Text className="ml-1 font-lexend-medium text-label-sm text-on-surface-variant">{count}</Text>
+                    </View>
+                  );
+                });
+              })()}
+            </View>
+          ) : <View className="flex-1" />}
+
+          {/* Comments count (right) */}
+          {post.comments_count > 0 ? (
+            <Pressable onPress={() => onToggleComments(post.id)} className="ml-2">
+              <Text className="font-lexend-regular text-body-sm text-outline">
+                {post.comments_count} bình luận
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* Action buttons */}
+      <View className="relative mt-1 flex-row items-center border-t border-outline-variant pt-1">
+        {/* Reaction picker */}
+        <ReactionPicker
+          visible={showReactions}
+          onSelect={handleSelectReaction}
+        />
+
+        {/* Like/React button */}
+        <Pressable
+          onPress={handleLikePress}
+          onLongPress={() => setShowReactions(true)}
+          delayLongPress={400}
+          className="min-h-[44px] flex-1 flex-row items-center justify-center rounded-xl"
+        >
+          <Animated.View style={likeAnimStyle} className="flex-row items-center">
+              {activeReaction ? (
+                <>
+                  <Text className="text-[18px]">{activeReaction.emoji}</Text>
+                  <Text className="ml-1.5 font-lexend-medium text-label-md text-primary">
+                    {activeReaction.label}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Ionicons name="thumbs-up-outline" size={20} color="#44464F" />
+                  <Text className="ml-1.5 font-lexend-medium text-label-md text-on-surface-variant">
+                    Thích
+                  </Text>
+                </>
+              )}
+            </Animated.View>
+        </Pressable>
+
+        <View className="h-5 w-px bg-outline-variant" />
+
+        {/* Comment button */}
+        <Pressable
+          onPress={() => onToggleComments(post.id)}
+          className="min-h-[44px] flex-1 flex-row items-center justify-center rounded-xl"
+        >
+          <Ionicons
+            name={expanded ? 'chatbubble' : 'chatbubble-outline'}
+            size={20}
+            color={expanded ? '#0056D2' : '#44464F'}
+          />
+          <Text className={`ml-1.5 font-lexend-medium text-label-md ${expanded ? 'text-primary' : 'text-on-surface-variant'}`}>
+            Bình luận
+          </Text>
+        </Pressable>
+
+        <View className="h-5 w-px bg-outline-variant" />
+
+        {/* Analyze button */}
+        <Pressable
+          onPress={() => onAnalyze(post)}
+          className="min-h-[44px] flex-1 flex-row items-center justify-center rounded-xl"
+        >
+          <Ionicons name="analytics-outline" size={20} color="#44464F" />
+          <Text className="ml-1.5 font-lexend-medium text-label-md text-on-surface-variant">
+            Kiểm tra
+          </Text>
+        </Pressable>
+      </View>
+    </Card>
   );
 });
-
-// ---------------------------------------------------------------------------
-// Bottom Loading Skeleton
-// ---------------------------------------------------------------------------
-
-function FeedLoadingSkeleton() {
-  return (
-    <View className="mb-6 rounded-lg bg-surface-container-lowest p-6">
-      <View className="mb-4 flex-row items-center">
-        <LoadingSkeleton width={40} height={40} borderRadius={9999} />
-        <View className="ml-3 flex-1">
-          <LoadingSkeleton height={16} className="mb-2" />
-          <LoadingSkeleton width={100} height={12} />
-        </View>
-      </View>
-      <LoadingSkeleton height={14} className="mb-2" />
-      <LoadingSkeleton height={14} className="mb-2" />
-      <LoadingSkeleton width={180} height={14} />
-    </View>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Community Screen
 // ---------------------------------------------------------------------------
 
 export function CommunityScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const { profile } = useAuth();
   const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
+
+  const { data: posts, isLoading, refetch } = usePosts(activeGroup ?? undefined);
+  const postList = (posts ?? []) as PostWithAuthor[];
+  const postIds = useMemo(() => postList.map((p) => p.id), [postList]);
+  const { data: myLikes } = useMyLikes(postIds);
+  const myLikesMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const l of myLikes ?? []) {
+      map.set(l.post_id, l.reaction);
+    }
+    return map;
+  }, [myLikes]);
+  const toggleLike = useToggleLike();
+
   const [refreshing, setRefreshing] = useState(false);
 
-  const handleGroupPress = useCallback((id: string) => {
-    setActiveGroup((prev) => (prev === id ? null : id));
-  }, []);
-
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 1200);
+    await refetch();
+    setRefreshing(false);
+  }, [refetch]);
+
+  const handleLike = useCallback((postId: string, reaction: string) => {
+    toggleLike.mutate({ postId, reaction });
+  }, [toggleLike]);
+
+  const handleToggleComments = useCallback((postId: string) => {
+    setExpandedPostId((prev) => (prev === postId ? null : postId));
   }, []);
 
-  const handleCreatePost = useCallback(() => {}, []);
+  const handleAuthorPress = useCallback((userId: string) => {
+    navigation.navigate('UserProfile', { userId });
+  }, [navigation]);
 
-  const renderPost = useCallback((post: Post) => {
-    return (
-      <PostCard
-        key={post.id}
-        authorName={post.author.name}
-        authorAvatarUrl={post.author.avatarUrl}
-        authorRole={post.author.role}
-        content={post.content}
-        time={post.time}
-        likes={post.likes}
-        comments={post.comments}
-        isTip={post.isTip}
-      />
-    );
-  }, []);
+  const handleAnalyzePost = useCallback((post: PostWithAuthor) => {
+    navigation.navigate('PostAnalysis', {
+      postId: post.id,
+      content: post.content,
+      imageUrl: post.image_url ?? undefined,
+      authorName: post.author?.name ?? undefined,
+    });
+  }, [navigation]);
 
   return (
     <SafeScreen>
+      <KeyboardAvoidingView
+        className="flex-1"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 50 : 0}
+      >
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1"
@@ -357,78 +510,101 @@ export function CommunityScreen() {
       >
         {/* Header */}
         <View className="flex-row items-center justify-between px-5 pb-3 pt-4">
-          <HeadlineText>{'Cộng đồng'}</HeadlineText>
+          <HeadlineText>Cộng đồng</HeadlineText>
           <Pressable
-            onPress={handleCreatePost}
-            className="min-h-[48px] min-w-[48px] items-center justify-center"
+            onPress={() => navigation.navigate('CreatePost')}
+            className="h-12 w-12 items-center justify-center rounded-full bg-primary"
           >
-            <Ionicons name="add-circle-outline" size={28} color="#0056D2" />
+            <Ionicons name="add" size={24} color="#FFFFFF" />
           </Pressable>
         </View>
 
-        {/* Group Tags Horizontal Scroll */}
+        {/* Group Tags */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerClassName="px-5 pb-4"
+          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}
         >
           {GROUPS.map((group) => (
-            <GroupPill
+            <Pressable
               key={group.id}
-              label={group.label}
-              active={activeGroup === group.id}
-              onPress={() => handleGroupPress(group.id)}
-            />
+              onPress={() => setActiveGroup((prev) => (prev === group.id ? null : group.id))}
+              className={`mr-2 min-h-[40px] items-center justify-center rounded-full px-4 ${
+                activeGroup === group.id ? 'bg-primary' : 'bg-surface-container'
+              }`}
+            >
+              <Text className={`font-lexend-medium text-label-md ${
+                activeGroup === group.id ? 'text-white' : 'text-on-surface-variant'
+              }`}>
+                {group.label}
+              </Text>
+            </Pressable>
           ))}
         </ScrollView>
 
-        {/* Create Post Card */}
-        <View className="px-5">
-          <Card variant="elevated" className="mb-5">
-            <View className="flex-row items-center">
-              <Avatar name="B" size="sm" />
-              <Pressable
-                onPress={handleCreatePost}
-                className="ml-3 min-h-[48px] flex-1 justify-center rounded-xl bg-surface-container px-4"
-              >
-                <Text className="font-lexend-regular text-body-md text-on-surface-variant">
-                  {'Chia sẻ kinh nghiệm bảo vệ người thân...'}
-                </Text>
-              </Pressable>
+        {/* Create Post CTA */}
+        <Pressable onPress={() => navigation.navigate('CreatePost')} className="px-5 mb-4">
+          <Card variant="outlined" className="flex-row items-center">
+            <Avatar name={profile?.name ?? ''} size="sm" uri={profile?.avatar_url} />
+            <View className="ml-3 min-h-[44px] flex-1 justify-center rounded-full bg-surface-container px-4">
+              <Text className="font-lexend-regular text-body-md text-on-surface-variant">
+                Bạn đang nghĩ gì?
+              </Text>
             </View>
-            <View className="mt-3 flex-row items-center border-t border-outline-variant pt-3">
-              <Pressable
-                onPress={handleCreatePost}
-                className="min-h-[48px] min-w-[48px] flex-row items-center justify-center rounded-xl px-3"
-              >
-                <Ionicons name="camera-outline" size={22} color="#0056D2" />
-              </Pressable>
-              <Pressable
-                onPress={handleCreatePost}
-                className="min-h-[48px] min-w-[48px] flex-row items-center justify-center rounded-xl px-3"
-              >
-                <Ionicons name="image-outline" size={22} color="#1B6D24" />
-              </Pressable>
-              <Pressable
-                onPress={handleCreatePost}
-                className="min-h-[48px] min-w-[48px] flex-row items-center justify-center rounded-xl px-3"
-              >
-                <Ionicons name="link-outline" size={22} color="#44464F" />
-              </Pressable>
-            </View>
+            <Ionicons name="image-outline" size={22} color="#1B6D24" style={{ marginLeft: 12 }} />
           </Card>
-        </View>
+        </Pressable>
 
-        {/* Feed Posts */}
-        <Animated.View entering={FadeIn.duration(400)} className="px-5">
-          {MOCK_POSTS.map(renderPost)}
-        </Animated.View>
+        {/* Loading */}
+        {isLoading ? (
+          <View className="items-center py-12">
+            <ActivityIndicator size="large" color="#0056D2" />
+            <BodyText className="mt-3 text-on-surface-variant">Đang tải bài viết...</BodyText>
+          </View>
+        ) : null}
 
-        {/* Bottom loading skeleton for infinite scroll feel */}
-        <View className="px-5">
-          <FeedLoadingSkeleton />
-        </View>
+        {/* Posts */}
+        {!isLoading ? (
+          <View className="px-5">
+            {postList.map((post, index) => (
+              <Animated.View key={post.id} entering={FadeIn.delay(index * 80).duration(400)}>
+                <PostCard
+                  post={post}
+                  myReaction={myLikesMap.get(post.id) ?? null}
+                  expanded={expandedPostId === post.id}
+                  onLike={handleLike}
+                  onToggleComments={handleToggleComments}
+                  onAuthorPress={handleAuthorPress}
+                  onAnalyze={handleAnalyzePost}
+                />
+                {expandedPostId === post.id ? (
+                  <CommentsSection postId={post.id} />
+                ) : null}
+              </Animated.View>
+            ))}
+
+            {postList.length === 0 ? (
+              <View className="items-center py-16">
+                <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-primary-container">
+                  <Ionicons name="chatbubbles-outline" size={36} color="#0056D2" />
+                </View>
+                <TitleText className="text-center">Chưa có bài viết nào</TitleText>
+                <BodyText className="mt-2 text-center text-on-surface-variant">
+                  Hãy là người đầu tiên chia sẻ!
+                </BodyText>
+                <View className="mt-6">
+                  <Button
+                    title="Tạo bài viết đầu tiên"
+                    onPress={() => navigation.navigate('CreatePost')}
+                    icon={<Ionicons name="add" size={18} color="#FFFFFF" />}
+                  />
+                </View>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeScreen>
   );
 }

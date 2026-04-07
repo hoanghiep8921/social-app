@@ -64,34 +64,48 @@ export interface Device {
   created_at: string;
 }
 
+export interface PairingToken {
+  id: string;
+  elder_id: string;
+  token: string;
+  expires_at: string;
+  used: boolean;
+  created_at: string;
+}
+
 // Supabase Database type helper
 export interface Database {
   public: {
     Tables: {
       profiles: {
         Row: Profile;
-        Insert: Omit<Profile, 'created_at'>;
+        Insert: Partial<Profile> & { id: string };
         Update: Partial<Omit<Profile, 'id' | 'created_at'>>;
       };
       guardian_pairs: {
         Row: GuardianPair;
-        Insert: Omit<GuardianPair, 'id' | 'created_at'>;
+        Insert: Partial<GuardianPair> & { elder_id: string; caregiver_id: string };
         Update: Partial<Omit<GuardianPair, 'id' | 'created_at'>>;
       };
       risk_events: {
         Row: RiskEvent;
-        Insert: Omit<RiskEvent, 'id' | 'created_at'>;
+        Insert: Partial<RiskEvent> & { user_id: string; type: string; content: string };
         Update: Partial<Omit<RiskEvent, 'id' | 'created_at'>>;
       };
       alerts: {
         Row: Alert;
-        Insert: Omit<Alert, 'id' | 'created_at'>;
+        Insert: Partial<Alert> & { risk_event_id: string; elder_id: string; caregiver_id: string };
         Update: Partial<Omit<Alert, 'id' | 'created_at'>>;
       };
       devices: {
         Row: Device;
-        Insert: Omit<Device, 'id' | 'created_at'>;
+        Insert: Partial<Device> & { user_id: string; fcm_token: string };
         Update: Partial<Omit<Device, 'id' | 'created_at'>>;
+      };
+      pairing_tokens: {
+        Row: PairingToken;
+        Insert: Partial<PairingToken> & { elder_id: string; token: string; expires_at: string };
+        Update: Partial<Omit<PairingToken, 'id' | 'created_at'>>;
       };
     };
   };
