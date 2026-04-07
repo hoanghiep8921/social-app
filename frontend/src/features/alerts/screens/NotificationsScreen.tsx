@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View, Text, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
@@ -6,9 +6,13 @@ import Animated, {
   useSharedValue,
   withTiming,
   withSpring,
+  withRepeat,
+  withSequence,
   FadeIn,
   FadeInDown,
+  Easing,
 } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 import {
   SafeScreen,
   TitleText,
@@ -141,11 +145,11 @@ const NotificationCard = React.memo(function NotificationCard({
   }));
 
   const handlePressIn = () => {
-    scale.set(withTiming(0.97, { duration: 100 }));
+    scale.set(withSpring(0.96, { damping: 15, stiffness: 400 }));
   };
 
   const handlePressOut = () => {
-    scale.set(withTiming(1, { duration: 150 }));
+    scale.set(withSpring(1, { damping: 12, stiffness: 300 }));
   };
 
   const riskEvent = alert.risk_events;
@@ -163,7 +167,10 @@ const NotificationCard = React.memo(function NotificationCard({
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       onLongPress={() => {
-        if (isUnread) onAcknowledge(alert.id);
+        if (isUnread) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          onAcknowledge(alert.id);
+        }
       }}
       style={animatedStyle}
       className="mb-3"
@@ -211,6 +218,40 @@ const NotificationCard = React.memo(function NotificationCard({
     </AnimatedPressable>
   );
 });
+
+// ---------- Animated empty state ----------
+
+function NotificationsEmptyState({ isLoading }: { isLoading: boolean }) {
+  const translateY = useSharedValue(0);
+
+  useEffect(() => {
+    translateY.set(
+      withRepeat(
+        withSequence(
+          withTiming(-6, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        false,
+      ),
+    );
+  }, [translateY]);
+
+  const floatStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.get() }],
+  }));
+
+  return (
+    <View className="items-center py-12">
+      <Animated.View style={floatStyle}>
+        <Ionicons name="checkmark-circle-outline" size={48} color="#1B6D24" />
+      </Animated.View>
+      <BodyText className="mt-4 text-on-surface-variant">
+        {isLoading ? 'Dang tai...' : 'Khong co thong bao nao'}
+      </BodyText>
+    </View>
+  );
+}
 
 // ---------- Main screen ----------
 
@@ -347,12 +388,7 @@ export function NotificationsScreen() {
           ))}
 
           {filteredAlerts.length === 0 ? (
-            <View className="items-center py-12">
-              <Ionicons name="checkmark-circle-outline" size={48} color="#1B6D24" />
-              <BodyText className="mt-4 text-on-surface-variant">
-                {isLoading ? 'Dang tai...' : 'Khong co thong bao nao'}
-              </BodyText>
-            </View>
+            <NotificationsEmptyState isLoading={isLoading} />
           ) : null}
         </View>
 

@@ -4,7 +4,7 @@ export { Input } from './Input';
 export { Badge } from './Badge';
 export { Avatar } from './Avatar';
 export { SafeScreen } from './SafeScreen';
-export { LoadingSkeleton, SkeletonCard } from './LoadingSkeleton';
+export { LoadingSkeleton, SkeletonCard, SkeletonList } from './LoadingSkeleton';
 export {
   DisplayText,
   HeadlineText,

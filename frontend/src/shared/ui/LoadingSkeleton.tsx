@@ -6,6 +6,7 @@ import Animated, {
   withRepeat,
   withTiming,
   Easing,
+  interpolate,
 } from 'react-native-reanimated';
 
 interface LoadingSkeletonProps {
@@ -21,40 +22,57 @@ export function LoadingSkeleton({
   borderRadius = 8,
   className = '',
 }: LoadingSkeletonProps) {
-  const opacity = useSharedValue(0.3);
+  const shimmerTranslate = useSharedValue(-1);
 
   useEffect(() => {
-    opacity.set(
+    shimmerTranslate.set(
       withRepeat(
-        withTiming(0.7, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
         -1,
-        true,
+        false,
       ),
     );
-  }, [opacity]);
+  }, [shimmerTranslate]);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.get(),
-  }));
+  const shimmerStyle = useAnimatedStyle(() => {
+    const opacity = interpolate(
+      shimmerTranslate.get(),
+      [-1, -0.5, 0, 0.5, 1],
+      [0.3, 0.5, 0.7, 0.5, 0.3],
+    );
+    return { opacity };
+  });
 
   return (
-    <Animated.View
+    <View
       style={[
-        animatedStyle,
         {
           width: typeof width === 'number' ? width : undefined,
           height,
           borderRadius,
+          overflow: 'hidden',
         },
       ]}
-      className={`bg-surface-container-high ${typeof width === 'string' ? 'w-full' : ''} ${className}`}
-    />
+      className={`${typeof width === 'string' ? 'w-full' : ''} ${className}`}
+    >
+      <Animated.View
+        style={[
+          shimmerStyle,
+          {
+            width: '100%',
+            height: '100%',
+            borderRadius,
+          },
+        ]}
+        className="bg-surface-container-high"
+      />
+    </View>
   );
 }
 
 export function SkeletonCard({ className = '' }: { className?: string }) {
   return (
-    <View className={`rounded-lg bg-surface-container-lowest p-6 ${className}`}>
+    <View className={`rounded-2xl bg-surface-container-lowest p-6 ${className}`}>
       <View className="mb-4 flex-row items-center">
         <LoadingSkeleton width={48} height={48} borderRadius={9999} />
         <View className="ml-3 flex-1">
@@ -63,7 +81,18 @@ export function SkeletonCard({ className = '' }: { className?: string }) {
         </View>
       </View>
       <LoadingSkeleton height={16} className="mb-2" />
-      <LoadingSkeleton width={200} height={16} />
+      <LoadingSkeleton width={200} height={16} className="mb-3" />
+      <LoadingSkeleton height={160} borderRadius={16} />
+    </View>
+  );
+}
+
+export function SkeletonList({ count = 3 }: { count?: number }) {
+  return (
+    <View className="gap-4">
+      {Array.from({ length: count }).map((_, i) => (
+        <SkeletonCard key={i} />
+      ))}
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, Pressable, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -7,9 +7,15 @@ import Animated, {
   useSharedValue,
   withTiming,
   withSpring,
+  withSequence,
+  withRepeat,
   FadeIn,
   FadeInDown,
+  FadeInUp,
+  ZoomIn,
+  Easing,
 } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
@@ -22,10 +28,13 @@ import {
   Avatar,
   Button,
   KeyboardDoneBar,
+  SkeletonList,
 } from '@/shared/ui';
 import type { AppStackParamList } from '@/core/navigation/types';
 import { useAuth } from '@/core/providers/AuthProvider';
 import { usePosts, useToggleLike, useMyLikes, useCreateComment, useComments } from '@/entities/post/hooks';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // ---------------------------------------------------------------------------
 // Types
@@ -64,12 +73,12 @@ interface CommentWithAuthor {
 // ---------------------------------------------------------------------------
 
 const REACTIONS = [
-  { key: 'like', emoji: '👍', label: 'Thích' },
-  { key: 'love', emoji: '❤️', label: 'Yêu thích' },
-  { key: 'haha', emoji: '😆', label: 'Haha' },
-  { key: 'wow', emoji: '😮', label: 'Wow' },
-  { key: 'sad', emoji: '😢', label: 'Buồn' },
-  { key: 'angry', emoji: '😡', label: 'Phẫn nộ' },
+  { key: 'like', emoji: '\u{1F44D}', label: 'Thich' },
+  { key: 'love', emoji: '\u{2764}\u{FE0F}', label: 'Yeu thich' },
+  { key: 'haha', emoji: '\u{1F606}', label: 'Haha' },
+  { key: 'wow', emoji: '\u{1F62E}', label: 'Wow' },
+  { key: 'sad', emoji: '\u{1F622}', label: 'Buon' },
+  { key: 'angry', emoji: '\u{1F621}', label: 'Phan no' },
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -77,25 +86,25 @@ const REACTIONS = [
 // ---------------------------------------------------------------------------
 
 const GROUPS = [
-  { id: 'chong-lua-dao', label: 'Chống lừa đảo' },
-  { id: 'an-toan-mang', label: 'An toàn mạng' },
-  { id: 'kinh-nghiem', label: 'Kinh nghiệm' },
-  { id: 'hoi-dap', label: 'Hỏi đáp' },
+  { id: 'chong-lua-dao', label: 'Chong lua dao' },
+  { id: 'an-toan-mang', label: 'An toan mang' },
+  { id: 'kinh-nghiem', label: 'Kinh nghiem' },
+  { id: 'hoi-dap', label: 'Hoi dap' },
 ];
 
 function formatTimeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
   const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return 'Vừa xong';
-  if (minutes < 60) return `${minutes} phút trước`;
+  if (minutes < 1) return 'Vua xong';
+  if (minutes < 60) return `${minutes} phut truoc`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} giờ trước`;
+  if (hours < 24) return `${hours} gio truoc`;
   const days = Math.floor(hours / 24);
-  return `${days} ngày trước`;
+  return `${days} ngay truoc`;
 }
 
 // ---------------------------------------------------------------------------
-// Reaction Picker (appears on long press)
+// Reaction Picker (Spring bounce entrance)
 // ---------------------------------------------------------------------------
 
 function ReactionPicker({ visible, onSelect }: {
@@ -106,18 +115,24 @@ function ReactionPicker({ visible, onSelect }: {
 
   return (
     <Animated.View
-      entering={FadeIn.duration(200)}
+      entering={FadeIn.duration(150)}
       className="absolute -top-16 left-0 z-50 flex-row items-center rounded-full bg-white px-2 py-1.5 shadow-lg"
       style={{ elevation: 8 }}
     >
       {REACTIONS.map((r, index) => (
-        <Animated.View key={r.key} entering={FadeIn.delay(index * 50).duration(200)}>
-          <Pressable
-            onPress={() => onSelect(r)}
-            className="mx-1 h-11 w-11 items-center justify-center rounded-full"
+        <Animated.View
+          key={r.key}
+          entering={ZoomIn.delay(index * 40).duration(250).springify().damping(10).stiffness(200)}
+        >
+          <AnimatedPressable
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onSelect(r);
+            }}
+            className="mx-0.5 h-11 w-11 items-center justify-center rounded-full"
           >
             <Text className="text-[28px]">{r.emoji}</Text>
-          </Pressable>
+          </AnimatedPressable>
         </Animated.View>
       ))}
     </Animated.View>
@@ -129,9 +144,9 @@ function ReactionPicker({ visible, onSelect }: {
 // ---------------------------------------------------------------------------
 
 const CommentItem = React.memo(function CommentItem({ comment }: { comment: CommentWithAuthor }) {
-  const name = comment.author?.name ?? 'Ẩn danh';
+  const name = comment.author?.name ?? 'An danh';
   return (
-    <View className="flex-row py-2.5">
+    <Animated.View entering={FadeInDown.duration(250)} className="flex-row py-2.5">
       <Avatar name={name} size="sm" uri={comment.author?.avatar_url} />
       <View className="ml-3 flex-1">
         <View className="rounded-2xl bg-surface-container-low px-4 py-3">
@@ -142,7 +157,7 @@ const CommentItem = React.memo(function CommentItem({ comment }: { comment: Comm
           {formatTimeAgo(comment.created_at)}
         </LabelText>
       </View>
-    </View>
+    </Animated.View>
   );
 });
 
@@ -159,36 +174,35 @@ function CommentsSection({ postId }: { postId: string }) {
 
   const handleSend = useCallback(async () => {
     if (!text.trim()) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
       await createComment.mutateAsync({ postId, content: text.trim() });
       setText('');
     } catch {
-      Alert.alert('Lỗi', 'Không thể gửi bình luận');
+      Alert.alert('Loi', 'Khong the gui binh luan');
     }
   }, [text, postId, createComment]);
 
   return (
-    <Animated.View entering={FadeInDown.duration(300)} className="mb-4 rounded-2xl bg-surface-container-lowest px-4 pb-3 pt-1">
-      {/* Comment list */}
+    <Animated.View entering={FadeInDown.duration(300).springify()} className="mb-4 rounded-2xl bg-surface-container-lowest px-4 pb-3 pt-1">
       {isLoading ? (
         <View className="py-6 items-center">
           <ActivityIndicator size="small" color="#0056D2" />
-          <LabelText className="mt-2">Đang tải bình luận...</LabelText>
+          <LabelText className="mt-2">Dang tai binh luan...</LabelText>
         </View>
       ) : commentList.length > 0 ? (
         commentList.map((c) => <CommentItem key={c.id} comment={c} />)
       ) : (
         <View className="py-4 items-center">
-          <LabelText>Chưa có bình luận. Hãy là người đầu tiên!</LabelText>
+          <LabelText>Chua co binh luan. Hay la nguoi dau tien!</LabelText>
         </View>
       )}
 
-      {/* Input */}
       <KeyboardDoneBar nativeID={`comment-done-${postId}`} />
       <View className="flex-row items-center rounded-full bg-surface-container px-4 py-1 mt-2">
         <TextInput
           className="flex-1 font-lexend-regular text-body-md text-on-surface py-2.5"
-          placeholder="Viết bình luận..."
+          placeholder="Viet binh luan..."
           placeholderTextColor="#74777F"
           value={text}
           onChangeText={setText}
@@ -230,7 +244,7 @@ interface PostCardProps {
 }
 
 const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLike, onToggleComments, onAuthorPress, onAnalyze }: PostCardProps) {
-  const authorName = post.author?.name ?? 'Ẩn danh';
+  const authorName = post.author?.name ?? 'An danh';
   const authorRole = (post.author?.role ?? 'elder') as 'elder' | 'caregiver';
   const [showReactions, setShowReactions] = useState(false);
 
@@ -244,17 +258,23 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
   }));
 
   const bounceAnimation = useCallback(() => {
-    likeScale.set(withSpring(1.3, { damping: 8, stiffness: 300 }));
-    setTimeout(() => likeScale.set(withSpring(1, { damping: 10 })), 150);
+    likeScale.set(
+      withSequence(
+        withSpring(1.4, { damping: 6, stiffness: 400 }),
+        withSpring(1, { damping: 8, stiffness: 300 }),
+      ),
+    );
   }, [likeScale]);
 
   const handleLikePress = useCallback(() => {
     bounceAnimation();
-    onLike(post.id, myReaction ? myReaction : 'like'); // toggle same reaction = unlike
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onLike(post.id, myReaction ? myReaction : 'like');
   }, [post.id, onLike, myReaction, bounceAnimation]);
 
   const handleSelectReaction = useCallback((reaction: typeof REACTIONS[number]) => {
     bounceAnimation();
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onLike(post.id, reaction.key);
     setShowReactions(false);
   }, [post.id, onLike, bounceAnimation]);
@@ -273,7 +293,7 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
               <Text className={`font-lexend-medium text-label-sm ${
                 authorRole === 'caregiver' ? 'text-primary-on-container' : 'text-secondary-on-container'
               }`}>
-                {authorRole === 'caregiver' ? 'Giám hộ' : 'Cao tuổi'}
+                {authorRole === 'caregiver' ? 'Giam ho' : 'Cao tuoi'}
               </Text>
             </View>
           </View>
@@ -286,7 +306,7 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
               color="#74777F"
             />
             <Text className="ml-1 font-lexend-regular text-label-sm text-outline">
-              {post.visibility === 'public' ? 'Công khai' : post.visibility === 'friends' ? 'Bạn bè' : 'Riêng tư'}
+              {post.visibility === 'public' ? 'Cong khai' : post.visibility === 'friends' ? 'Ban be' : 'Rieng tu'}
             </Text>
           </View>
         </View>
@@ -294,11 +314,14 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
 
       {/* Risk badge */}
       {post.risk_level && post.risk_level !== 'safe' && post.risk_level !== 'low' ? (
-        <View className={`mb-2 flex-row items-center rounded-lg px-3 py-2 ${
-          post.risk_level === 'critical' ? 'bg-error-container' :
-          post.risk_level === 'high' ? 'bg-error-container' :
-          'bg-tertiary-container'
-        }`}>
+        <Animated.View
+          entering={FadeIn.duration(300)}
+          className={`mb-2 flex-row items-center rounded-lg px-3 py-2 ${
+            post.risk_level === 'critical' ? 'bg-error-container' :
+            post.risk_level === 'high' ? 'bg-error-container' :
+            'bg-tertiary-container'
+          }`}
+        >
           <Ionicons
             name="warning"
             size={16}
@@ -307,16 +330,16 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
           <Text className={`ml-2 font-lexend-medium text-label-sm ${
             post.risk_level === 'critical' || post.risk_level === 'high' ? 'text-error' : 'text-tertiary'
           }`}>
-            {post.risk_level === 'critical' ? '⚠️ AI: Nội dung rất nguy hiểm' :
-             post.risk_level === 'high' ? '⚠️ AI: Nội dung nguy hiểm' :
-             '⚠️ AI: Nội dung đáng ngờ'}
+            {post.risk_level === 'critical' ? 'AI: Noi dung rat nguy hiem' :
+             post.risk_level === 'high' ? 'AI: Noi dung nguy hiem' :
+             'AI: Noi dung dang ngo'}
           </Text>
-        </View>
+        </Animated.View>
       ) : post.risk_level === 'safe' || post.risk_level === 'low' ? (
         <View className="mb-2 flex-row items-center rounded-lg bg-secondary-container px-3 py-1.5">
           <Ionicons name="checkmark-circle" size={14} color="#1B6D24" />
           <Text className="ml-1.5 font-lexend-medium text-label-sm text-secondary">
-            AI: An toàn
+            AI: An toan
           </Text>
         </View>
       ) : null}
@@ -331,7 +354,7 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
             source={{ uri: post.image_url }}
             style={{ width: '100%', height: 220 }}
             contentFit="cover"
-            transition={200}
+            transition={300}
             placeholder={{ blurhash: 'L6PZfSi_.AyE_3t7t7R**0o#DgR4' }}
           />
         </View>
@@ -340,7 +363,6 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
       {/* Reaction + Comment counts */}
       {(post.likes_count > 0 || post.comments_count > 0) ? (
         <View className="mt-3 flex-row items-center justify-between pb-1">
-          {/* Reactions (left) */}
           {post.likes_count > 0 ? (
             <View className="flex-row flex-wrap items-center gap-1.5 flex-1">
               {(() => {
@@ -352,7 +374,7 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
                   const r = REACTIONS.find((r) => r.key === key);
                   return (
                     <View key={key} className="flex-row items-center rounded-full bg-surface-container px-2 py-0.5">
-                      <Text className="text-[13px]">{r?.emoji ?? '👍'}</Text>
+                      <Text className="text-[13px]">{r?.emoji ?? '\u{1F44D}'}</Text>
                       <Text className="ml-1 font-lexend-medium text-label-sm text-on-surface-variant">{count}</Text>
                     </View>
                   );
@@ -361,11 +383,10 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
             </View>
           ) : <View className="flex-1" />}
 
-          {/* Comments count (right) */}
           {post.comments_count > 0 ? (
             <Pressable onPress={() => onToggleComments(post.id)} className="ml-2">
               <Text className="font-lexend-regular text-body-sm text-outline">
-                {post.comments_count} bình luận
+                {post.comments_count} binh luan
               </Text>
             </Pressable>
           ) : null}
@@ -374,7 +395,6 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
 
       {/* Action buttons */}
       <View className="relative mt-1 flex-row items-center border-t border-outline-variant pt-1">
-        {/* Reaction picker */}
         <ReactionPicker
           visible={showReactions}
           onSelect={handleSelectReaction}
@@ -383,7 +403,10 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
         {/* Like/React button */}
         <Pressable
           onPress={handleLikePress}
-          onLongPress={() => setShowReactions(true)}
+          onLongPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            setShowReactions(true);
+          }}
           delayLongPress={400}
           className="min-h-[44px] flex-1 flex-row items-center justify-center rounded-xl"
         >
@@ -399,7 +422,7 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
                 <>
                   <Ionicons name="thumbs-up-outline" size={20} color="#44464F" />
                   <Text className="ml-1.5 font-lexend-medium text-label-md text-on-surface-variant">
-                    Thích
+                    Thich
                   </Text>
                 </>
               )}
@@ -419,7 +442,7 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
             color={expanded ? '#0056D2' : '#44464F'}
           />
           <Text className={`ml-1.5 font-lexend-medium text-label-md ${expanded ? 'text-primary' : 'text-on-surface-variant'}`}>
-            Bình luận
+            Binh luan
           </Text>
         </Pressable>
 
@@ -432,13 +455,44 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
         >
           <Ionicons name="analytics-outline" size={20} color="#44464F" />
           <Text className="ml-1.5 font-lexend-medium text-label-md text-on-surface-variant">
-            Kiểm tra
+            Kiem tra
           </Text>
         </Pressable>
       </View>
     </Card>
   );
 });
+
+// ---------------------------------------------------------------------------
+// Floating Empty State
+// ---------------------------------------------------------------------------
+
+function FloatingEmptyIcon() {
+  const translateY = useSharedValue(0);
+
+  useEffect(() => {
+    translateY.set(
+      withRepeat(
+        withSequence(
+          withTiming(-6, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        false,
+      ),
+    );
+  }, [translateY]);
+
+  const floatStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.get() }],
+  }));
+
+  return (
+    <Animated.View style={floatStyle} className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-primary-container">
+      <Ionicons name="chatbubbles-outline" size={36} color="#0056D2" />
+    </Animated.View>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Community Screen
@@ -509,15 +563,21 @@ export function CommunityScreen() {
         }
       >
         {/* Header */}
-        <View className="flex-row items-center justify-between px-5 pb-3 pt-4">
-          <HeadlineText>Cộng đồng</HeadlineText>
-          <Pressable
-            onPress={() => navigation.navigate('CreatePost')}
+        <Animated.View
+          entering={FadeInDown.duration(350)}
+          className="flex-row items-center justify-between px-5 pb-3 pt-4"
+        >
+          <HeadlineText>Cong dong</HeadlineText>
+          <AnimatedPressable
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              navigation.navigate('CreatePost');
+            }}
             className="h-12 w-12 items-center justify-center rounded-full bg-primary"
           >
             <Ionicons name="add" size={24} color="#FFFFFF" />
-          </Pressable>
-        </View>
+          </AnimatedPressable>
+        </Animated.View>
 
         {/* Group Tags */}
         <ScrollView
@@ -525,41 +585,46 @@ export function CommunityScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}
         >
-          {GROUPS.map((group) => (
-            <Pressable
-              key={group.id}
-              onPress={() => setActiveGroup((prev) => (prev === group.id ? null : group.id))}
-              className={`mr-2 min-h-[40px] items-center justify-center rounded-full px-4 ${
-                activeGroup === group.id ? 'bg-primary' : 'bg-surface-container'
-              }`}
-            >
-              <Text className={`font-lexend-medium text-label-md ${
-                activeGroup === group.id ? 'text-white' : 'text-on-surface-variant'
-              }`}>
-                {group.label}
-              </Text>
-            </Pressable>
+          {GROUPS.map((group, index) => (
+            <Animated.View key={group.id} entering={FadeInDown.delay(index * 60).duration(300)}>
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setActiveGroup((prev) => (prev === group.id ? null : group.id));
+                }}
+                className={`mr-2 min-h-[40px] items-center justify-center rounded-full px-4 ${
+                  activeGroup === group.id ? 'bg-primary' : 'bg-surface-container'
+                }`}
+              >
+                <Text className={`font-lexend-medium text-label-md ${
+                  activeGroup === group.id ? 'text-white' : 'text-on-surface-variant'
+                }`}>
+                  {group.label}
+                </Text>
+              </Pressable>
+            </Animated.View>
           ))}
         </ScrollView>
 
         {/* Create Post CTA */}
-        <Pressable onPress={() => navigation.navigate('CreatePost')} className="px-5 mb-4">
-          <Card variant="outlined" className="flex-row items-center">
-            <Avatar name={profile?.name ?? ''} size="sm" uri={profile?.avatar_url} />
-            <View className="ml-3 min-h-[44px] flex-1 justify-center rounded-full bg-surface-container px-4">
-              <Text className="font-lexend-regular text-body-md text-on-surface-variant">
-                Bạn đang nghĩ gì?
-              </Text>
-            </View>
-            <Ionicons name="image-outline" size={22} color="#1B6D24" style={{ marginLeft: 12 }} />
-          </Card>
-        </Pressable>
+        <Animated.View entering={FadeInDown.delay(200).duration(350)}>
+          <Pressable onPress={() => navigation.navigate('CreatePost')} className="px-5 mb-4">
+            <Card variant="outlined" className="flex-row items-center">
+              <Avatar name={profile?.name ?? ''} size="sm" uri={profile?.avatar_url} />
+              <View className="ml-3 min-h-[44px] flex-1 justify-center rounded-full bg-surface-container px-4">
+                <Text className="font-lexend-regular text-body-md text-on-surface-variant">
+                  Ban dang nghi gi?
+                </Text>
+              </View>
+              <Ionicons name="image-outline" size={22} color="#1B6D24" style={{ marginLeft: 12 }} />
+            </Card>
+          </Pressable>
+        </Animated.View>
 
-        {/* Loading */}
+        {/* Loading skeleton */}
         {isLoading ? (
-          <View className="items-center py-12">
-            <ActivityIndicator size="large" color="#0056D2" />
-            <BodyText className="mt-3 text-on-surface-variant">Đang tải bài viết...</BodyText>
+          <View className="px-5">
+            <SkeletonList count={3} />
           </View>
         ) : null}
 
@@ -567,7 +632,7 @@ export function CommunityScreen() {
         {!isLoading ? (
           <View className="px-5">
             {postList.map((post, index) => (
-              <Animated.View key={post.id} entering={FadeIn.delay(index * 80).duration(400)}>
+              <Animated.View key={post.id} entering={FadeInUp.delay(index * 80).duration(400).springify()}>
                 <PostCard
                   post={post}
                   myReaction={myLikesMap.get(post.id) ?? null}
@@ -585,16 +650,14 @@ export function CommunityScreen() {
 
             {postList.length === 0 ? (
               <View className="items-center py-16">
-                <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-primary-container">
-                  <Ionicons name="chatbubbles-outline" size={36} color="#0056D2" />
-                </View>
-                <TitleText className="text-center">Chưa có bài viết nào</TitleText>
+                <FloatingEmptyIcon />
+                <TitleText className="text-center">Chua co bai viet nao</TitleText>
                 <BodyText className="mt-2 text-center text-on-surface-variant">
-                  Hãy là người đầu tiên chia sẻ!
+                  Hay la nguoi dau tien chia se!
                 </BodyText>
                 <View className="mt-6">
                   <Button
-                    title="Tạo bài viết đầu tiên"
+                    title="Tao bai viet dau tien"
                     onPress={() => navigation.navigate('CreatePost')}
                     icon={<Ionicons name="add" size={18} color="#FFFFFF" />}
                   />

@@ -3,8 +3,9 @@ import { ActivityIndicator, Pressable, Text, type ViewStyle } from 'react-native
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -57,11 +58,16 @@ export function Button({
   }));
 
   const handlePressIn = () => {
-    scale.set(withTiming(0.97, { duration: 100 }));
+    scale.set(withSpring(0.95, { damping: 15, stiffness: 400 }));
   };
 
   const handlePressOut = () => {
-    scale.set(withTiming(1, { duration: 150 }));
+    scale.set(withSpring(1, { damping: 12, stiffness: 300 }));
+  };
+
+  const handlePress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onPress();
   };
 
   const { container, text } = variantClasses[variant];
@@ -69,7 +75,7 @@ export function Button({
 
   return (
     <AnimatedPressable
-      onPress={onPress}
+      onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       disabled={isDisabled}

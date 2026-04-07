@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { AppStackParamList } from './types';
 import { MainTabs } from './MainTabs';
@@ -13,9 +14,35 @@ import { UserProfileScreen } from '@/features/friends/screens/UserProfileScreen'
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
 
+const modalOptions = {
+  presentation: 'formSheet' as const,
+  gestureEnabled: true,
+  animation: 'slide_from_bottom' as const,
+  headerShown: true,
+  headerShadowVisible: false,
+  headerStyle: { backgroundColor: '#FAF8FF' },
+  headerTitleStyle: { fontFamily: 'Lexend_600SemiBold', fontSize: 17 },
+  headerTintColor: '#0056D2',
+  ...(Platform.OS === 'ios' ? { sheetCornerRadius: 24 } : {}),
+};
+
+const pushOptions = {
+  headerShown: true,
+  animation: 'slide_from_right' as const,
+  headerShadowVisible: false,
+  headerStyle: { backgroundColor: '#FAF8FF' },
+  headerTitleStyle: { fontFamily: 'Lexend_600SemiBold', fontSize: 17 },
+  headerTintColor: '#0056D2',
+  headerBackTitleVisible: false,
+};
+
 export function AppStack() {
   return (
-    <Stack.Navigator>
+    <Stack.Navigator
+      screenOptions={{
+        contentStyle: { backgroundColor: '#FAF8FF' },
+      }}
+    >
       <Stack.Screen
         name="MainTabs"
         component={MainTabs}
@@ -25,67 +52,65 @@ export function AppStack() {
         name="QRPairing"
         component={QRPairingScreen}
         options={{
-          headerShown: true,
-          title: 'Kết nối người thân',
-          presentation: 'modal',
+          ...modalOptions,
+          title: 'Ket noi nguoi than',
         }}
       />
       <Stack.Screen
         name="AlertDetail"
         component={AlertDetailScreen}
         options={{
-          headerShown: true,
-          title: 'Chi tiết cảnh báo',
+          ...pushOptions,
+          title: 'Chi tiet canh bao',
         }}
       />
       <Stack.Screen
         name="CreatePost"
         component={CreatePostScreen}
         options={{
-          headerShown: true,
-          title: 'Tạo bài viết',
-          presentation: 'modal',
+          ...modalOptions,
+          title: 'Tao bai viet',
         }}
       />
       <Stack.Screen
         name="EditProfile"
         component={EditProfileScreen}
         options={{
-          headerShown: true,
-          title: 'Chỉnh sửa hồ sơ',
-          presentation: 'modal',
+          ...modalOptions,
+          title: 'Chinh sua ho so',
         }}
       />
       <Stack.Screen
         name="GuardianDetail"
         component={GuardianDetailScreen}
         options={{
-          headerShown: true,
-          title: 'Chi tiết người giám hộ',
+          ...pushOptions,
+          title: 'Chi tiet nguoi giam ho',
         }}
       />
       <Stack.Screen
         name="PostAnalysis"
         component={PostAnalysisScreen}
         options={{
-          headerShown: true,
-          title: 'Phân tích bài viết',
+          ...pushOptions,
+          title: 'Phan tich bai viet',
+          animation: 'slide_from_bottom',
         }}
       />
       <Stack.Screen
         name="Friends"
         component={FriendsScreen}
         options={{
-          headerShown: true,
-          title: 'Bạn bè',
+          ...pushOptions,
+          title: 'Ban be',
         }}
       />
       <Stack.Screen
         name="UserProfile"
         component={UserProfileScreen}
         options={{
-          headerShown: true,
-          title: 'Hồ sơ',
+          ...pushOptions,
+          title: 'Ho so',
         }}
       />
     </Stack.Navigator>

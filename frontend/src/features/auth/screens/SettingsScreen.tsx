@@ -9,6 +9,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 import {
   SafeScreen,
   HeadlineText,
@@ -58,6 +59,7 @@ function ToggleRow({ label, value, onToggle }: ToggleRowProps) {
 
   const handleToggle = () => {
     const next = !value;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     translateX.set(withSpring(next ? 20 : 0, { damping: 15, stiffness: 200 }));
     bgOpacity.set(withTiming(next ? 1 : 0, { duration: 200 }));
     onToggle();
