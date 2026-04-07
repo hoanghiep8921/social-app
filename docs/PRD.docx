@@ -1,0 +1,114 @@
+📱 PRODUCT OVERVIEW – SOCIAL SAFETY PLATFORM FOR SENIORS
+1. Tổng quan sản phẩm
+
+Nền tảng mạng xã hội được thiết kế riêng cho người cao tuổi, tích hợp hệ thống đánh giá rủi ro nội dung (AI + lừa đảo) nhằm giúp người dùng:
+
+Nhận biết nội dung nguy hiểm
+Tránh bị lừa đảo
+Sử dụng công nghệ một cách an toàn, dễ hiểu
+
+👉 Định vị: Safety-first Social Platform
+
+2. Đối tượng sử dụng
+Người cao tuổi (primary users):
+Ít kinh nghiệm công nghệ
+Dễ bị ảnh hưởng bởi nội dung sai lệch / lừa đảo
+Người thân (secondary users):
+Con/cháu
+Có nhu cầu giám sát và hỗ trợ từ xa
+3. Các chức năng trọng tâm
+(1) AI Risk Detection
+Phân tích nội dung:
+Văn bản (NLP)
+Ảnh/video (deepfake detection)
+Xác định khả năng nội dung được tạo bởi AI
+
+👉 Output:
+
+Gắn nhãn: “Có thể do máy tạo”
+(2) Risk Scoring System (Hệ thống chấm điểm rủi ro)
+
+Đánh giá nội dung dựa trên nhiều yếu tố:
+
+Nội dung bất thường / AI
+Hành vi spam (gửi hàng loạt, tài khoản mới)
+Dấu hiệu lừa đảo:
+Link lạ
+Số điện thoại / tài khoản
+Từ khóa nhạy cảm
+
+👉 Output:
+
+Risk Score (0–100)
+(3) Smart Moderation (Kiểm soát theo mức độ)
+Low risk → hiển thị bình thường
+Medium risk → cảnh báo
+High risk → hạn chế chia sẻ
+Critical → chặn nội dung
+
+👉 Tránh over-block, giữ trải nghiệm mượt
+
+(4) Explainable AI (Giải thích dễ hiểu)
+Cảnh báo đi kèm lý do cụ thể:
+“Yêu cầu chuyển tiền gấp”
+“Nguồn không xác minh”
+
+👉 Giúp người dùng:
+
+Hiểu vấn đề
+Tự nâng cao nhận thức
+(5) Guardian Mode
+Liên kết tài khoản với người thân
+Cảnh báo khi có hành vi rủi ro:
+Click link lạ
+Có dấu hiệu chuyển tiền
+
+👉 Tạo lớp bảo vệ thứ hai
+
+(6) Scam Intelligence Integration
+Tích hợp cơ sở dữ liệu:
+Số điện thoại
+Tài khoản ngân hàng
+Website lừa đảo
+
+👉 Nếu trùng:
+
+Chặn ngay + cảnh báo mạnh
+(7) UX tối ưu cho người cao tuổi
+Giao diện đơn giản, font lớn
+Tương tác 1 chạm
+Hỗ trợ:
+Đọc nội dung bằng giọng nói
+Nhập liệu bằng giọng nói
+4. Điểm khác biệt (Differentiation)
+So với mạng xã hội truyền thống:
+Không tối ưu “engagement” → tối ưu an toàn người dùng
+Có hệ thống:
+Risk scoring
+Explainable AI
+Guardian Mode
+So với app chống lừa đảo hiện tại:
+Không chỉ kiểm tra → chủ động ngăn chặn ngay trong luồng sử dụng
+Tích hợp trực tiếp vào trải nghiệm mạng xã hội
+Xử lý cả:
+Nội dung AI
+Hành vi phát tán
+5. Hướng phát triển (Roadmap)
+Giai đoạn 1 – MVP
+App cảnh báo nội dung (overlay cho nền tảng có sẵn)
+Core: Risk Detection + Scam Database
+Giai đoạn 2 – Expansion
+Triển khai Guardian Mode
+Nâng cấp AI detection
+Cá nhân hóa cảnh báo
+Giai đoạn 3 – Platform
+Xây dựng mạng xã hội riêng
+Tạo cộng đồng an toàn cho người cao tuổi
+6. Tóm tắt giá trị cốt lõi
+Detect → phát hiện rủi ro
+Explain → giải thích rõ ràng
+Protect → giảm thiểu nguy cơ
+Support → có người thân đồng hành
+
+👉 Mục tiêu cuối cùng:
+Giúp người cao tuổi sử dụng Internet an toàn, tự tin và độc lập hơn
