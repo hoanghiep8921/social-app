@@ -62,7 +62,44 @@ export function useToggleLike() {
   return useMutation({
     mutationFn: ({ postId, reaction }: { postId: string; reaction: string }) =>
       toggleLike(postId, reaction),
+    onMutate: async ({ postId, reaction }) => {
+      // Cancel outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ['my-likes'] });
+
+      // Snapshot previous value
+      const previousLikes = queryClient.getQueriesData({ queryKey: ['my-likes'] });
+
+      // Optimistically update my-likes cache
+      queryClient.setQueriesData(
+        { queryKey: ['my-likes'] },
+        (old: { post_id: string; reaction: string }[] | undefined) => {
+          if (!old) return old;
+          const existing = old.find((l) => l.post_id === postId);
+          if (existing) {
+            if (existing.reaction === reaction) {
+              // Same reaction = unlike → remove
+              return old.filter((l) => l.post_id !== postId);
+            }
+            // Different reaction → update
+            return old.map((l) => l.post_id === postId ? { ...l, reaction } : l);
+          }
+          // New like
+          return [...old, { post_id: postId, reaction }];
+        },
+      );
+
+      return { previousLikes };
+    },
+    onError: (_err, _vars, context) => {
+      // Rollback on error
+      if (context?.previousLikes) {
+        for (const [key, data] of context.previousLikes) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+    },
     onSettled: () => {
+      // Refetch in background to sync with server
       queryClient.invalidateQueries({ queryKey: ['posts'] });
       queryClient.invalidateQueries({ queryKey: ['my-likes'] });
     },

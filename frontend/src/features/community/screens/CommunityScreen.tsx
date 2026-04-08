@@ -129,9 +129,9 @@ function ReactionPicker({ visible, onSelect }: {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               onSelect(r);
             }}
-            className="mx-0.5 h-11 w-11 items-center justify-center rounded-full"
+            className="mx-0.5 h-10 w-10 items-center justify-center rounded-full"
           >
-            <Text className="text-[28px]">{r.emoji}</Text>
+            <Text style={{ fontSize: 22, lineHeight: 26 }}>{r.emoji}</Text>
           </AnimatedPressable>
         </Animated.View>
       ))}
@@ -260,8 +260,8 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
   const bounceAnimation = useCallback(() => {
     likeScale.set(
       withSequence(
-        withSpring(1.4, { damping: 6, stiffness: 400 }),
-        withSpring(1, { damping: 8, stiffness: 300 }),
+        withSpring(1.15, { damping: 10, stiffness: 400 }),
+        withSpring(1, { damping: 12, stiffness: 300 }),
       ),
     );
   }, [likeScale]);
@@ -374,7 +374,7 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
                   const r = REACTIONS.find((r) => r.key === key);
                   return (
                     <View key={key} className="flex-row items-center rounded-full bg-surface-container px-2 py-0.5">
-                      <Text className="text-[13px]">{r?.emoji ?? '\u{1F44D}'}</Text>
+                      <Text style={{ fontSize: 12, lineHeight: 16 }}>{r?.emoji ?? '\u{1F44D}'}</Text>
                       <Text className="ml-1 font-lexend-medium text-label-sm text-on-surface-variant">{count}</Text>
                     </View>
                   );
@@ -413,14 +413,14 @@ const PostCard = React.memo(function PostCard({ post, myReaction, expanded, onLi
           <Animated.View style={likeAnimStyle} className="flex-row items-center">
               {activeReaction ? (
                 <>
-                  <Text className="text-[18px]">{activeReaction.emoji}</Text>
+                  <Text style={{ fontSize: 16, lineHeight: 20 }}>{activeReaction.emoji}</Text>
                   <Text className="ml-1.5 font-lexend-medium text-label-md text-primary">
                     {activeReaction.label}
                   </Text>
                 </>
               ) : (
                 <>
-                  <Ionicons name="thumbs-up-outline" size={20} color="#44464F" />
+                  <Ionicons name="thumbs-up-outline" size={18} color="#44464F" />
                   <Text className="ml-1.5 font-lexend-medium text-label-md text-on-surface-variant">
                     Thich
                   </Text>
